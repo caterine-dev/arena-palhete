@@ -5,6 +5,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 from app.models import Reserva, Pagamento, ContratoMensalista
 from app.services.disponibilidade import obter_horario_funcionamento
+from app.services.mensalidades import avaliar_status_mensalidade, obter_dia_vencimento
 
 financeiro_bp = Blueprint('financeiro', __name__, url_prefix='/financeiro')
 
@@ -77,16 +78,26 @@ def index():
     if minutos_totais > 0:
         taxa_ocupacao = max(0.0, min(100.0, (minutos_ocupados / minutos_totais) * 100))
 
-    # 3. Pendências de mensalistas do mês atual
-    mes_atual = f"{hoje.year}-{hoje.month:02d}"
+    # 3. Pendências e atrasos de mensalistas do mês atual (vencimento dia 15)
+    dia_vencimento = obter_dia_vencimento()
     contratos_ativos = ContratoMensalista.query.filter_by(status='ativo').all()
     pendentes = []
+    qtd_atrasados = 0
     for c in contratos_ativos:
-        pgto = Pagamento.query.filter_by(
-            contrato_id=c.id, mes_referencia=mes_atual, status='pago'
-        ).first()
-        if not pgto:
-            pendentes.append(c)
+        info = avaliar_status_mensalidade(
+            c, mes=hoje.month, ano=hoje.year, hoje=hoje, dia_vencimento=dia_vencimento
+        )
+        if not info['pago']:
+            if info['atrasado']:
+                qtd_atrasados += 1
+            pendentes.append({
+                'contrato': c,
+                'atrasado': info['atrasado'],
+                'vence_hoje': info['vence_hoje'],
+                'dias_atraso': info['dias_atraso'],
+            })
+
+    pendentes.sort(key=lambda item: (0 if item['atrasado'] else 1, -item['dias_atraso']))
 
     return render_template(
         'financeiro/index.html',
@@ -97,6 +108,8 @@ def index():
         total_reservas=total_reservas,
         taxa_ocupacao=round(taxa_ocupacao, 1),
         pendentes=pendentes,
+        qtd_atrasados=qtd_atrasados,
+        dia_vencimento=dia_vencimento,
         periodo=periodo,
     )
 

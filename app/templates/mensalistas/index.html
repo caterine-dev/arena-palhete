@@ -5,11 +5,37 @@
 <div class="py-4 px-2 sm:px-4 flex flex-col gap-4 max-w-lg mx-auto">
 
     <div class="flex items-center justify-between mt-2">
-        <h1 class="font-['Lexend'] text-2xl font-black text-zinc-800">MENSALISTAS</h1>
+        <div>
+            <h1 class="font-['Lexend'] text-2xl font-black text-zinc-800">MENSALISTAS</h1>
+            <p class="font-['Lexend'] text-[11px] text-zinc-500">Vencimento todo dia <strong>{{ dia_vencimento }}</strong></p>
+        </div>
         <a href="{{ url_for('clientes.novo') }}" class="bg-[#8b0000] text-white px-4 py-2 rounded-xl font-['Lexend'] text-xs font-semibold shadow-sm flex items-center gap-1 hover:bg-red-800 transition-colors">
             <span class="material-symbols-outlined text-sm">add</span> NOVO
         </a>
     </div>
+
+    {# Banner de alerta se houver mensalistas atrasados #}
+    {% if qtd_atrasados > 0 %}
+    <div class="bg-red-50 border border-red-200 rounded-2xl p-3.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-red-600 text-2xl">warning</span>
+            <div>
+                <p class="font-['Lexend'] text-xs font-black text-red-800 uppercase">
+                    {{ qtd_atrasados }} {% if qtd_atrasados == 1 %}mensalista atrasado{% else %}mensalistas atrasados{% endif %}
+                </p>
+                <p class="font-['Lexend'] text-[11px] text-red-700">
+                    Total em atraso: <strong>R$ {{ '%.2f'|format(total_valor_atrasado)|replace('.', ',') }}</strong>
+                </p>
+            </div>
+        </div>
+        {% if filtro != 'atrasados' %}
+        <a href="{{ url_for('mensalistas.index', filtro='atrasados', q=busca) }}"
+           class="bg-red-600 text-white px-3 py-1.5 rounded-xl font-['Lexend'] text-[11px] font-bold hover:bg-red-700 whitespace-nowrap">
+            Filtrar
+        </a>
+        {% endif %}
+    </div>
+    {% endif %}
 
     {# Busca rápida por nome ou telefone #}
     <form method="GET" action="{{ url_for('mensalistas.index') }}" class="relative">
@@ -25,21 +51,39 @@
     </form>
 
     <div class="flex gap-4 border-b border-zinc-200 pb-2 overflow-x-auto">
-        {% for f, label in [('todos','Todos'),('ativos','Pagos'),('pendentes','Pendentes')] %}
-        <a href="{{ url_for('mensalistas.index', filtro=f, q=busca) }}"
-           class="font-['Lexend'] text-sm font-semibold {% if filtro == f %}text-[#8b0000] border-b-2 border-[#8b0000] pb-2{% else %}text-zinc-400 hover:text-zinc-600{% endif %}">
-            {{ label }}
+        <a href="{{ url_for('mensalistas.index', filtro='todos', q=busca) }}"
+           class="font-['Lexend'] text-xs sm:text-sm font-semibold whitespace-nowrap {% if filtro == 'todos' %}text-[#8b0000] border-b-2 border-[#8b0000] pb-2{% else %}text-zinc-400 hover:text-zinc-600{% endif %}">
+            Todos
         </a>
-        {% endfor %}
+        <a href="{{ url_for('mensalistas.index', filtro='atrasados', q=busca) }}"
+           class="font-['Lexend'] text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center gap-1 {% if filtro == 'atrasados' %}text-red-600 border-b-2 border-red-600 pb-2{% else %}text-zinc-400 hover:text-red-600{% endif %}">
+            Atrasados
+            {% if qtd_atrasados > 0 %}
+            <span class="bg-red-600 text-white text-[10px] px-1.5 py-0.2 rounded-full font-bold">{{ qtd_atrasados }}</span>
+            {% endif %}
+        </a>
+        <a href="{{ url_for('mensalistas.index', filtro='pendentes', q=busca) }}"
+           class="font-['Lexend'] text-xs sm:text-sm font-semibold whitespace-nowrap {% if filtro == 'pendentes' %}text-[#8b0000] border-b-2 border-[#8b0000] pb-2{% else %}text-zinc-400 hover:text-zinc-600{% endif %}">
+            Pendentes ({{ qtd_pendentes }})
+        </a>
+        <a href="{{ url_for('mensalistas.index', filtro='ativos', q=busca) }}"
+           class="font-['Lexend'] text-xs sm:text-sm font-semibold whitespace-nowrap {% if filtro == 'ativos' %}text-[#8b0000] border-b-2 border-[#8b0000] pb-2{% else %}text-zinc-400 hover:text-zinc-600{% endif %}">
+            Pagos ({{ qtd_pagos }})
+        </a>
     </div>
 
     {% if resultado %}
     <div class="flex flex-col gap-4 mt-1">
         {% for item in resultado %}
         {% set c = item.contrato %}
-        <div class="bg-white border border-zinc-200 rounded-2xl p-5 shadow-sm relative overflow-hidden">
+        <div class="bg-white border rounded-2xl p-5 shadow-sm relative overflow-hidden
+                    {% if item.atrasado %}border-red-300 bg-red-50/20{% else %}border-zinc-200{% endif %}">
 
-            <div class="absolute left-0 top-0 bottom-0 w-1.5 {% if item.status_pgto == 'pago' %}bg-green-500{% else %}bg-orange-400{% endif %}"></div>
+            <div class="absolute left-0 top-0 bottom-0 w-1.5
+                        {% if item.status_pgto == 'pago' %}bg-green-500
+                        {% elif item.atrasado %}bg-red-600
+                        {% elif item.vence_hoje %}bg-amber-500
+                        {% else %}bg-orange-400{% endif %}"></div>
 
             <div class="flex items-start justify-between gap-2">
                 <div>
@@ -47,11 +91,24 @@
                         <h3 class="font-['Lexend'] text-lg font-bold text-zinc-800">
                             {% if c.cliente %}{{ c.cliente.nome }}{% else %}Cliente não encontrado{% endif %}
                         </h3>
+
                         {% if item.status_pgto == 'pago' %}
                             <span class="bg-green-50 text-green-700 border border-green-200 text-[9px] px-2 py-0.5 rounded-full font-['Lexend'] font-bold uppercase">Pago</span>
+                        {% elif item.atrasado %}
+                            <span class="bg-red-600 text-white text-[9px] px-2 py-0.5 rounded-full font-['Lexend'] font-bold uppercase flex items-center gap-0.5">
+                                <span class="material-symbols-outlined text-[11px]">warning</span>
+                                Atrasado • {{ item.dias_atraso }} {% if item.dias_atraso == 1 %}dia{% else %}dias{% endif %}
+                            </span>
+                        {% elif item.vence_hoje %}
+                            <span class="bg-amber-500 text-white text-[9px] px-2 py-0.5 rounded-full font-['Lexend'] font-bold uppercase">
+                                Vence Hoje (dia {{ dia_vencimento }})
+                            </span>
                         {% else %}
-                            <span class="bg-orange-50 text-orange-700 border border-orange-200 text-[9px] px-2 py-0.5 rounded-full font-['Lexend'] font-bold uppercase">Pendente</span>
+                            <span class="bg-orange-50 text-orange-700 border border-orange-200 text-[9px] px-2 py-0.5 rounded-full font-['Lexend'] font-bold uppercase">
+                                Pendente • vence dia {{ dia_vencimento }}
+                            </span>
                         {% endif %}
+
                         {% if item.doc_contrato %}
                             <a href="{{ url_for('contratos.ver_arquivo', doc_id=item.doc_contrato.id) }}" target="_blank"
                                class="bg-blue-50 text-blue-700 border border-blue-200 text-[9px] px-2 py-0.5 rounded-full font-['Lexend'] font-bold uppercase hover:bg-blue-100">
@@ -64,19 +121,22 @@
                         <span class="material-symbols-outlined text-sm text-[#8b0000]">calendar_today</span>
                         <strong>{{ item.dia_nome }}</strong>
                         <span>• {{ c.hora_inicio.strftime('%H:%M') if c.hora_inicio else '--:--' }}–{{ c.hora_fim.strftime('%H:%M') if c.hora_fim else '--:--' }}</span>
-                        <span class="text-zinc-400">• {{ c.frequencia|upper if c.frequencia else 'MENSALISTA' }} ({{ c.plano.nome }})</span>
+                        <span class="text-zinc-400">• {{ c.frequencia|upper if c.frequencia else 'MENSALISTA' }} ({{ c.plano.nome }} — R$ {{ '%.2f'|format(c.plano.valor_mensal)|replace('.', ',') }})</span>
                     </p>
                 </div>
 
                 {% if c.cliente and c.cliente.telefone %}
-                    {% if item.status_pgto == 'pendente' %}
-                        {% set msg_wpp = 'Olá ' ~ c.cliente.nome ~ '! Passando para lembrar da mensalidade da Arena Palhete (' ~ '%02d'|format(mes) ~ '/' ~ ano ~ ') no valor de R$ ' ~ ('%.2f'|format(c.plano.valor_mensal)|replace('.', ',')) ~ '. Qualquer dúvida estou à disposição! ⚽' %}
+                    {% set val_fmt = '%.2f'|format(c.plano.valor_mensal)|replace('.', ',') %}
+                    {% if item.atrasado %}
+                        {% set msg_wpp = 'Olá ' ~ c.cliente.nome ~ '! Consta em atraso a mensalidade da Arena Palhete (' ~ '%02d'|format(mes) ~ '/' ~ ano ~ ', vencimento dia ' ~ dia_vencimento ~ ') no valor de R$ ' ~ val_fmt ~ '. Poderia nos confirmar o pagamento? ⚽' %}
+                    {% elif item.status_pgto == 'pendente' %}
+                        {% set msg_wpp = 'Olá ' ~ c.cliente.nome ~ '! Passando para lembrar da mensalidade da Arena Palhete (' ~ '%02d'|format(mes) ~ '/' ~ ano ~ ', vencimento dia ' ~ dia_vencimento ~ ') no valor de R$ ' ~ val_fmt ~ '. Qualquer dúvida estou à disposição! ⚽' %}
                     {% else %}
                         {% set msg_wpp = 'Olá ' ~ c.cliente.nome ~ '! Tudo certo para o seu horário na Arena Palhete (' ~ item.dia_nome ~ ' às ' ~ c.hora_inicio.strftime('%H:%M') ~ ')? ⚽' %}
                     {% endif %}
                     <a href="{{ whatsapp_link(c.cliente.telefone, msg_wpp) }}" target="_blank" rel="noopener"
                        class="p-2.5 rounded-xl bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 transition-colors flex-none"
-                       title="{% if item.status_pgto == 'pendente' %}Cobrar via WhatsApp{% else %}Conversar no WhatsApp{% endif %}">
+                       title="{% if item.atrasado %}Cobrar atraso via WhatsApp{% elif item.status_pgto == 'pendente' %}Lembrar vencimento via WhatsApp{% else %}Conversar no WhatsApp{% endif %}">
                         <span class="material-symbols-outlined text-lg">chat</span>
                     </a>
                 {% endif %}
@@ -102,7 +162,7 @@
                                 <option value="dinheiro">Dinheiro</option>
                                 <option value="misto">Misto</option>
                             </select>
-                            <button type="submit" class="flex-1 bg-zinc-800 text-white font-['Lexend'] text-xs font-bold py-3 px-2 rounded-xl hover:bg-black transition-all">BAIXA PGTO</button>
+                            <button type="submit" class="flex-1 {% if item.atrasado %}bg-red-600 hover:bg-red-700{% else %}bg-zinc-800 hover:bg-black{% endif %} text-white font-['Lexend'] text-xs font-bold py-3 px-2 rounded-xl transition-all">BAIXA PGTO</button>
                         </div>
                         <div class="box-misto-inline hidden grid grid-cols-2 gap-1.5 p-2 bg-zinc-50 rounded-xl border border-zinc-200">
                             <input type="text" inputmode="decimal" name="valor_pix" placeholder="PIX (R$)" class="bg-white border border-zinc-300 rounded-lg px-2 py-1.5 font-['Lexend'] text-[11px]">
@@ -119,8 +179,10 @@
     </div>
     {% else %}
     <div class="flex flex-col items-center justify-center py-20 text-zinc-400 gap-4">
-        <span class="material-symbols-outlined text-6xl">group_off</span>
-        <p class="font-['Lexend'] text-sm">Nenhum mensalista encontrado.</p>
+        <span class="material-symbols-outlined text-6xl">{% if filtro == 'atrasados' %}verified{% else %}group_off{% endif %}</span>
+        <p class="font-['Lexend'] text-sm">
+            {% if filtro == 'atrasados' %}Nenhum mensalista com pagamento atrasado!{% else %}Nenhum mensalista encontrado.{% endif %}
+        </p>
     </div>
     {% endif %}
 </div>

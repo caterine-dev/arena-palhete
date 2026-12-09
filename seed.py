@@ -51,6 +51,7 @@ def seed():
             'hora_abertura': '18',
             'hora_fechamento': '23',
             'google_calendar_id': 'RESERVAS ARENA',
+            'dia_vencimento_mensalista': '15',
             'valor_avulso_hora': '150.00',
             'valor_avulso_1h': '150.00',
             'valor_avulso_1h30': '200.00',

@@ -84,6 +84,60 @@
         </a>
     </div>
 
+    {# Alerta de Mensalistas com Mensalidade Atrasada (após dia 15) ou Vencendo Hoje (dia 15) #}
+    {% if alertas_mensalistas and alertas_mensalistas.atrasados %}
+    <section class="mb-4 bg-red-50 border border-red-200 rounded-2xl p-4 shadow-xs">
+        <div class="flex items-start justify-between gap-2">
+            <div class="flex items-start gap-2.5">
+                <span class="material-symbols-outlined text-red-600 text-2xl mt-0.5">warning</span>
+                <div>
+                    <h2 class="font-['Lexend'] text-xs sm:text-sm font-black text-red-800 uppercase tracking-wide">
+                        {{ alertas_mensalistas.atrasados|length }}
+                        {% if alertas_mensalistas.atrasados|length == 1 %}mensalista com pagamento atrasado{% else %}mensalistas com pagamento atrasado{% endif %}
+                    </h2>
+                    <p class="font-['Lexend'] text-[11px] text-red-700 mt-0.5">
+                        Vencimento todo dia <strong>{{ alertas_mensalistas.dia_vencimento }}</strong> •
+                        Total em atraso: <strong>R$ {{ '%.2f'|format(alertas_mensalistas.total_valor_atrasado)|replace('.', ',') }}</strong>
+                    </p>
+                    <div class="flex flex-wrap gap-1.5 mt-2">
+                        {% for item in alertas_mensalistas.atrasados[:4] %}
+                        <a href="{{ url_for('clientes.ficha', cliente_id=item.contrato.cliente_id) }}"
+                           class="inline-flex items-center gap-1 bg-white border border-red-200 text-red-800 hover:bg-red-100 px-2 py-0.5 rounded-lg font-['Lexend'] text-[10px] font-bold">
+                            {{ item.cliente.nome }} • {{ item.dias_atraso }}d
+                        </a>
+                        {% endfor %}
+                        {% if alertas_mensalistas.atrasados|length > 4 %}
+                        <span class="text-[10px] font-['Lexend'] font-bold text-red-700 self-center">+{{ alertas_mensalistas.atrasados|length - 4 }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            <a href="{{ url_for('mensalistas.index', filtro='atrasados') }}"
+               class="flex-none bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded-xl font-['Lexend'] text-[11px] font-bold transition-colors whitespace-nowrap">
+                Ver atrasados
+            </a>
+        </div>
+    </section>
+    {% elif alertas_mensalistas and alertas_mensalistas.vencendo_hoje %}
+    <section class="mb-4 bg-amber-50 border border-amber-200 rounded-2xl p-3.5 shadow-xs flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-amber-600 text-xl">notifications_active</span>
+            <div>
+                <p class="font-['Lexend'] text-xs font-bold text-amber-900">
+                    Hoje (dia {{ alertas_mensalistas.dia_vencimento }}) é o limite de pagamento!
+                </p>
+                <p class="font-['Lexend'] text-[11px] text-amber-800">
+                    {{ alertas_mensalistas.vencendo_hoje|length }} mensalista(s) ainda pendente(s) neste mês.
+                </p>
+            </div>
+        </div>
+        <a href="{{ url_for('mensalistas.index', filtro='pendentes') }}"
+           class="flex-none bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-xl font-['Lexend'] text-[11px] font-bold whitespace-nowrap">
+            Ver pendentes
+        </a>
+    </section>
+    {% endif %}
+
     {# ==================== VISÃO SEMANAL ==================== #}
     {% if visao == 'semana' %}
 
@@ -359,6 +413,13 @@
 
                                         {% if reserva.id in reservas_sincronizadas %}
                                             <span class="bg-blue-50 text-blue-700 text-[9px] px-2 py-0.5 rounded font-bold uppercase tracking-wider">Google ✓</span>
+                                        {% endif %}
+
+                                        {% if alertas_mensalistas and reserva.cliente_id in alertas_mensalistas.atrasados_por_cliente %}
+                                            {% set atr = alertas_mensalistas.atrasados_por_cliente[reserva.cliente_id] %}
+                                            <span class="bg-red-600 text-white text-[9px] px-2 py-0.5 rounded font-bold uppercase tracking-wider">
+                                                Mensalidade Atrasada ({{ atr.dias_atraso }}d)
+                                            </span>
                                         {% endif %}
                                     </div>
 

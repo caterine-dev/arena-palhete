@@ -6,6 +6,7 @@ from app.services.disponibilidade import verificar_conflito_horario
 from app.services.google_calendar import criar_evento, remover_evento_por_reserva, invalidar_cache_dia
 from app.services.google_sheets import sincronizar_mensalista_mes
 from app.services.pagamentos import extrair_pagamento_misto, aplicar_itens_pagamento
+from app.services.mensalidades import avaliar_status_mensalidade, obter_dia_vencimento
 
 mensalistas_bp = Blueprint('mensalistas', __name__, url_prefix='/mensalistas')
 
@@ -18,22 +19,43 @@ DIAS_SEMANA_NOMES = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'
 def index():
     filtro = request.args.get('filtro', 'todos')
     busca = request.args.get('q', '').strip()
-    hoje = datetime.now()
+    hoje = date.today()
     mes, ano = hoje.month, hoje.year
+    dia_vencimento = obter_dia_vencimento()
 
     contratos = ContratoMensalista.query.filter(
         ContratoMensalista.cliente_id.isnot(None),
         ContratoMensalista.status == 'ativo',
     ).all()
 
+    qtd_atrasados = 0
+    qtd_pendentes = 0
+    qtd_pagos = 0
+    total_valor_atrasado = 0.0
     resultado = []
-    for c in contratos:
-        pagamento = c.mensalidade_mes(mes, ano)
-        status_pgto = 'pago' if pagamento and pagamento.status == 'pago' else 'pendente'
 
-        if filtro == 'ativos' and status_pgto != 'pago':
+    ordem_status = {'atrasado': 0, 'vence_hoje': 1, 'pendente': 2, 'pago': 3}
+
+    for c in contratos:
+        info = avaliar_status_mensalidade(
+            c, mes=mes, ano=ano, hoje=hoje, dia_vencimento=dia_vencimento
+        )
+        status_detalhado = info['status']  # pago | atrasado | vence_hoje | pendente
+        status_pgto = 'pago' if info['pago'] else 'pendente'
+
+        if info['pago']:
+            qtd_pagos += 1
+        else:
+            qtd_pendentes += 1
+            if info['atrasado']:
+                qtd_atrasados += 1
+                total_valor_atrasado += float(c.plano.valor_mensal) if c.plano else 0.0
+
+        if filtro == 'ativos' and not info['pago']:
             continue
-        if filtro == 'pendentes' and status_pgto != 'pendente':
+        if filtro == 'pendentes' and info['pago']:
+            continue
+        if filtro == 'atrasados' and not info['atrasado']:
             continue
 
         if busca:
@@ -46,11 +68,35 @@ def index():
         resultado.append({
             'contrato': c,
             'status_pgto': status_pgto,
+            'status_detalhado': status_detalhado,
+            'atrasado': info['atrasado'],
+            'vence_hoje': info['vence_hoje'],
+            'dias_atraso': info['dias_atraso'],
+            'dias_restantes': info['dias_restantes'],
             'dia_nome': dia_nome,
             'doc_contrato': c.documentos[0] if c.documentos else None,
         })
 
-    return render_template('mensalistas/index.html', resultado=resultado, filtro=filtro, busca=busca, mes=mes, ano=ano)
+    # Ordena colocando atrasados primeiro no topo
+    resultado.sort(key=lambda item: (
+        ordem_status.get(item['status_detalhado'], 9),
+        -item['dias_atraso'],
+        (item['contrato'].cliente.nome if item['contrato'].cliente else '').lower(),
+    ))
+
+    return render_template(
+        'mensalistas/index.html',
+        resultado=resultado,
+        filtro=filtro,
+        busca=busca,
+        mes=mes,
+        ano=ano,
+        dia_vencimento=dia_vencimento,
+        qtd_atrasados=qtd_atrasados,
+        qtd_pendentes=qtd_pendentes,
+        qtd_pagos=qtd_pagos,
+        total_valor_atrasado=total_valor_atrasado,
+    )
 
 
 @mensalistas_bp.route('/novo', methods=['GET', 'POST'])

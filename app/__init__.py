@@ -69,11 +69,20 @@ def create_app(config_name='default'):
 
     @app.context_processor
     def utility_processor():
+        from flask_login import current_user
+        qtd_atrasados = 0
+        if current_user.is_authenticated:
+            try:
+                from app.services.mensalidades import listar_alertas_mensalistas
+                qtd_atrasados = len(listar_alertas_mensalistas()['atrasados'])
+            except Exception:
+                qtd_atrasados = 0
         return dict(
             enumerate=enumerate,
             hoje_iso=date.today().isoformat(),
             csrf_token=_gerar_csrf_token,
             whatsapp_link=_whatsapp_link,
+            qtd_mensalistas_atrasados=qtd_atrasados,
         )
 
     # Blueprints Consolidados

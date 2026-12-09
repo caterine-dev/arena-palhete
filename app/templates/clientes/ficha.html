@@ -61,6 +61,16 @@
                     <span class="material-symbols-outlined text-[14px]" style="font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 24">check_circle</span>
                     PAGO
                 </span>
+                {% elif status_mensalidade and status_mensalidade.atrasado %}
+                <span class="bg-red-600 text-white font-['Lexend'] text-xs font-bold px-3 py-1.5 rounded-full flex items-center gap-1 flex-none">
+                    <span class="material-symbols-outlined text-[14px]">warning</span>
+                    ATRASADO ({{ status_mensalidade.dias_atraso }}d)
+                </span>
+                {% elif status_mensalidade and status_mensalidade.vence_hoje %}
+                <span class="bg-amber-500 text-white font-['Lexend'] text-xs font-bold px-3 py-1.5 rounded-full flex items-center gap-1 flex-none">
+                    <span class="material-symbols-outlined text-[14px]">notifications_active</span>
+                    VENCE HOJE
+                </span>
                 {% else %}
                 <span class="bg-status-orange-bg text-status-orange-text font-['Lexend'] text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1 flex-none">
                     <span class="material-symbols-outlined text-[14px]">warning</span>

@@ -131,7 +131,15 @@
                                class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white"/>
                     </div>
                 </div>
-                <p class="text-[10px] text-zinc-400 font-['Lexend'] mt-1">Isso afetará os próximos pagamentos de todos os planos cadastrados.</p>
+                <div class="pt-2 border-t border-zinc-200 flex items-center justify-between gap-3">
+                    <div>
+                        <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase block">Dia limite de pagamento</label>
+                        <p class="text-[10px] text-zinc-400 font-['Lexend']">Após esse dia, mensalistas em aberto entram em alerta de atraso.</p>
+                    </div>
+                    <input type="number" name="dia_vencimento_mensalista" value="{{ configs.dia_vencimento_mensalista }}" min="1" max="28" required
+                           class="w-20 text-center border border-zinc-300 rounded-lg px-2 py-2.5 font-['Lexend'] text-sm font-bold focus:border-primary-container focus:outline-none bg-white flex-none"/>
+                </div>
+                <p class="text-[10px] text-zinc-400 font-['Lexend']">Isso afetará os próximos pagamentos de todos os planos cadastrados.</p>
             </div>
 
             <button type="submit" class="w-full bg-[#8b0000] text-white py-4 mt-2 rounded-xl font-['Lexend'] text-sm font-bold hover:bg-red-800 transition-all shadow-sm flex items-center justify-center gap-2">

@@ -37,12 +37,19 @@
             <span class="font-['Lexend'] text-2xl font-bold text-zinc-800">{{ taxa_ocupacao }}%</span>
         </div>
 
-        <div class="bg-white p-5 rounded-xl border border-zinc-200 shadow-sm flex flex-col justify-between">
+        <div class="bg-white p-5 rounded-xl border {% if qtd_atrasados > 0 %}border-red-300 bg-red-50/30{% else %}border-zinc-200{% endif %} shadow-sm flex flex-col justify-between">
             <div class="flex justify-between items-center mb-2">
-                <span class="font-['Lexend'] text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Mensalidades Pendentes</span>
+                <span class="font-['Lexend'] text-[10px] font-bold text-zinc-500 uppercase tracking-widest">
+                    {% if qtd_atrasados > 0 %}Mensalidades Atrasadas{% else %}Mensalidades Pendentes{% endif %}
+                </span>
                 <span class="material-symbols-outlined text-red-600 text-[20px]">warning</span>
             </div>
-            <span class="font-['Lexend'] text-2xl font-bold text-red-600">{{ pendentes|length }}</span>
+            <div class="flex items-baseline gap-2">
+                <span class="font-['Lexend'] text-2xl font-bold text-red-600">{{ pendentes|length }}</span>
+                {% if qtd_atrasados > 0 %}
+                <span class="font-['Lexend'] text-[11px] font-bold text-red-700">({{ qtd_atrasados }} em atraso • dia {{ dia_vencimento }})</span>
+                {% endif %}
+            </div>
         </div>
     </div>
 
@@ -93,15 +100,27 @@
         </div>
         
         <div class="flex flex-col gap-3">
-            {% for c in pendentes %}
-            <div class="flex items-center justify-between p-3 border border-zinc-100 rounded-lg bg-zinc-50">
+            {% for item in pendentes %}
+            {% set c = item.contrato %}
+            <div class="flex items-center justify-between gap-2 p-3 border rounded-lg {% if item.atrasado %}border-red-200 bg-red-50/40{% else %}border-zinc-100 bg-zinc-50{% endif %}">
                 <div class="flex items-center gap-3">
-                    <div class="w-8 h-8 bg-zinc-200 text-zinc-600 rounded-full flex items-center justify-center font-['Lexend'] text-xs font-bold">
+                    <div class="w-8 h-8 {% if item.atrasado %}bg-red-600 text-white{% else %}bg-zinc-200 text-zinc-600{% endif %} rounded-full flex items-center justify-center font-['Lexend'] text-xs font-bold flex-none">
                         {{ c.cliente.nome[:2]|upper }}
                     </div>
                     <div class="flex flex-col">
-                        <span class="font-['Lexend'] text-sm font-bold text-zinc-800">{{ c.cliente.nome }}</span>
-                        <span class="font-['Lexend'] text-[10px] text-zinc-500">Plano {{ c.plano.nome }} — {{ periodo }}</span>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="font-['Lexend'] text-sm font-bold text-zinc-800">{{ c.cliente.nome }}</span>
+                            {% if item.atrasado %}
+                            <span class="bg-red-600 text-white text-[9px] px-1.5 py-0.5 rounded-full font-['Lexend'] font-bold uppercase">
+                                Atrasado • {{ item.dias_atraso }}d
+                            </span>
+                            {% elif item.vence_hoje %}
+                            <span class="bg-amber-500 text-white text-[9px] px-1.5 py-0.5 rounded-full font-['Lexend'] font-bold uppercase">
+                                Vence Hoje
+                            </span>
+                            {% endif %}
+                        </div>
+                        <span class="font-['Lexend'] text-[10px] text-zinc-500">Plano {{ c.plano.nome }} (R$ {{ '%.2f'|format(c.plano.valor_mensal)|replace('.', ',') }}) • vence dia {{ dia_vencimento }}</span>
                     </div>
                 </div>
                 <form method="POST" action="{{ url_for('mensalistas.cobrar', contrato_id=c.id) }}" class="flex flex-col items-end gap-1.5">

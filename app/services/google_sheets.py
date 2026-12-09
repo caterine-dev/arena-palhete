@@ -194,9 +194,9 @@ def garantir_estrutura_planilha(service, spreadsheet_id, atualizar_resumo=False)
             [
                 'A Receber (Pendente)',
                 f'=SUMIFS(Avulsos!I:I{sep} Avulsos!B:B{sep} $B$2{sep} Avulsos!J:J{sep} "Pendente")',
-                f'=SUMIFS(Mensalistas!J:J{sep} Mensalistas!B:B{sep} $B$2{sep} Mensalistas!K:K{sep} "Pendente")',
+                f'=SUMIFS(Mensalistas!J:J{sep} Mensalistas!B:B{sep} $B$2{sep} Mensalistas!K:K{sep} "Pendente")+SUMIFS(Mensalistas!J:J{sep} Mensalistas!B:B{sep} $B$2{sep} Mensalistas!K:K{sep} "Atrasado")',
                 '=B6+C6',
-                f'=COUNTIFS(Avulsos!B:B{sep} $B$2{sep} Avulsos!J:J{sep} "Pendente")+COUNTIFS(Mensalistas!B:B{sep} $B$2{sep} Mensalistas!K:K{sep} "Pendente")',
+                f'=COUNTIFS(Avulsos!B:B{sep} $B$2{sep} Avulsos!J:J{sep} "Pendente")+COUNTIFS(Mensalistas!B:B{sep} $B$2{sep} Mensalistas!K:K{sep} "Pendente")+COUNTIFS(Mensalistas!B:B{sep} $B$2{sep} Mensalistas!K:K{sep} "Atrasado")',
                 '',
             ],
             [
@@ -254,7 +254,7 @@ def garantir_estrutura_planilha(service, spreadsheet_id, atualizar_resumo=False)
                 f'=SUMIFS(Avulsos!I:I{sep} Avulsos!B:B{sep} B{linha_num}{sep} Avulsos!J:J{sep} "Pago")',
                 f'=SUMIFS(Mensalistas!J:J{sep} Mensalistas!B:B{sep} B{linha_num}{sep} Mensalistas!K:K{sep} "Pago")',
                 f'=C{linha_num}+D{linha_num}',
-                f'=SUMIFS(Avulsos!I:I{sep} Avulsos!B:B{sep} B{linha_num}{sep} Avulsos!J:J{sep} "Pendente")+SUMIFS(Mensalistas!J:J{sep} Mensalistas!B:B{sep} B{linha_num}{sep} Mensalistas!K:K{sep} "Pendente")',
+                f'=SUMIFS(Avulsos!I:I{sep} Avulsos!B:B{sep} B{linha_num}{sep} Avulsos!J:J{sep} "Pendente")+SUMIFS(Mensalistas!J:J{sep} Mensalistas!B:B{sep} B{linha_num}{sep} Mensalistas!K:K{sep} "Pendente")+SUMIFS(Mensalistas!J:J{sep} Mensalistas!B:B{sep} B{linha_num}{sep} Mensalistas!K:K{sep} "Atrasado")',
             ])
 
         service.spreadsheets().values().update(
@@ -326,6 +326,7 @@ def _aplicar_formatacao_visual(service, spreadsheet_id, abas_ids):
         for texto, bg, fg in (
             ('Pago', verde_bg, verde_txt),
             ('Pendente', laranja_bg, laranja_txt),
+            ('Atrasado', vermelho_bg, vermelho_txt),
             ('Cancelada', vermelho_bg, vermelho_txt),
         ):
             reqs.append({
@@ -520,7 +521,9 @@ def _montar_linha_mensalista(contrato, mes, ano, pagamento=None, usuario_nome=''
         valor = float(pgto.valor)
         por_forma = pgto.valores_por_forma()
     else:
-        status_pgto = 'Pendente'
+        from app.services.mensalidades import avaliar_status_mensalidade
+        info_mens = avaliar_status_mensalidade(contrato, mes=mes, ano=ano, pagamento=pgto)
+        status_pgto = 'Atrasado' if info_mens['atrasado'] else 'Pendente'
         data_pgto = ''
         forma_txt = ''
         valor = float(plano.valor_mensal) if plano else 0.0

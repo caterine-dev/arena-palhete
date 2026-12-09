@@ -11,6 +11,7 @@ from app.services.disponibilidade import (
 )
 from app.services.google_calendar import DEFAULT_CALENDAR_REF, invalidar_cache_dia
 from app.services.google_sheets import extrair_spreadsheet_id, sincronizar_tudo_planilha
+from app.services.mensalidades import DEFAULT_DIA_VENCIMENTO, obter_dia_vencimento
 
 ajustes_bp = Blueprint('ajustes', __name__, url_prefix='/ajustes')
 
@@ -80,7 +81,15 @@ def index():
                     val = _parse_valor_positivo(val_str)
                     Configuracao.set(chave, f'{val:.2f}', desc)
 
-            # 4. Valida e salva os preços dos mensalistas
+            # 4. Valida e salva os preços dos mensalistas e dia limite de pagamento
+            dia_venc_str = request.form.get('dia_vencimento_mensalista', str(DEFAULT_DIA_VENCIMENTO)).strip()
+            if dia_venc_str:
+                dia_venc = int(dia_venc_str)
+                if not (1 <= dia_venc <= 28):
+                    flash('O dia limite de pagamento dos mensalistas deve ser entre 1 e 28.', 'error')
+                    return redirect(url_for('ajustes.index'))
+                Configuracao.set('dia_vencimento_mensalista', str(dia_venc), 'Dia limite de pagamento mensal')
+
             for nome in ['1h', '1h30', '2h']:
                 valor_str = request.form.get(f'valor_mensal_{nome}', '').strip()
                 if valor_str:
@@ -105,6 +114,7 @@ def index():
         'fds_fechamento': Configuracao.get('fds_fechamento', DEFAULT_FDS_FECHAMENTO),
         'google_calendar_id': Configuracao.get('google_calendar_id', DEFAULT_CALENDAR_REF),
         'google_sheet_id': Configuracao.get('google_sheet_id', ''),
+        'dia_vencimento_mensalista': obter_dia_vencimento(),
         'valor_avulso_1h': Configuracao.get('valor_avulso_1h', valor_legado),
         'valor_avulso_1h30': Configuracao.get('valor_avulso_1h30', '200.00'),
         'valor_avulso_2h': Configuracao.get('valor_avulso_2h', '250.00'),

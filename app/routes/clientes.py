@@ -6,6 +6,7 @@ from app.services.google_calendar import criar_evento, invalidar_cache_dia
 from app.services.google_sheets import sincronizar_reserva_avulsa, sincronizar_mensalista_mes
 from app.services.disponibilidade import verificar_conflito_horario
 from app.services.pagamentos import extrair_pagamento_misto, aplicar_itens_pagamento
+from app.services.mensalidades import avaliar_status_mensalidade
 
 clientes_bp = Blueprint('clientes', __name__, url_prefix='/clientes')
 
@@ -177,8 +178,12 @@ def ficha(cliente_id):
 
     hoje = date.today()
     mensalidade_mes = None
+    status_mensalidade = None
     if contrato:
         mensalidade_mes = contrato.mensalidade_mes(hoje.month, hoje.year)
+        status_mensalidade = avaliar_status_mensalidade(
+            contrato, mes=hoje.month, ano=hoje.year, hoje=hoje, pagamento=mensalidade_mes
+        )
 
     return render_template(
         'clientes/ficha.html',
@@ -186,6 +191,7 @@ def ficha(cliente_id):
         reservas=reservas,
         contrato=contrato,
         mensalidade_mes=mensalidade_mes,
+        status_mensalidade=status_mensalidade,
         hoje=hoje,
     )
 

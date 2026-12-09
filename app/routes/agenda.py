@@ -10,6 +10,7 @@ from app.services.google_calendar import (
 )
 from app.services.google_sheets import sincronizar_reserva_avulsa
 from app.services.pagamentos import extrair_pagamento_misto, aplicar_itens_pagamento
+from app.services.mensalidades import listar_alertas_mensalistas
 from app.services.disponibilidade import (
     obter_horario_funcionamento,
     verificar_conflito_horario,
@@ -105,6 +106,7 @@ def index():
     fim_semana = inicio_semana + timedelta(days=6)
     semana_anterior = (inicio_semana - timedelta(days=7)).strftime('%Y-%m-%d')
     semana_seguinte = (inicio_semana + timedelta(days=7)).strftime('%Y-%m-%d')
+    alertas_mensalistas = listar_alertas_mensalistas(hoje)
 
     if visao == 'semana':
         # Uma única consulta ao banco e uma única chamada ao Google Agenda para os 7 dias
@@ -170,6 +172,7 @@ def index():
             dias_semana=dias_semana,
             total_horarios_livres_semana=total_horarios_livres_semana,
             texto_whatsapp=texto_whatsapp,
+            alertas_mensalistas=alertas_mensalistas,
             google_status=google_status,
             google_msg=google_msg,
         )
@@ -216,6 +219,7 @@ def index():
         reservas_sincronizadas=grade['reservas_sincronizadas'],
         total_eventos_google_externos=grade['total_eventos_google_externos'],
         texto_whatsapp=texto_whatsapp,
+        alertas_mensalistas=alertas_mensalistas,
         google_status=google_status,
         google_msg=google_msg,
     )
