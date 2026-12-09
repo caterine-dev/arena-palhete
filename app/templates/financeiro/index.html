@@ -104,10 +104,28 @@
                         <span class="font-['Lexend'] text-[10px] text-zinc-500">Plano {{ c.plano.nome }} — {{ periodo }}</span>
                     </div>
                 </div>
-                <form method="POST" action="{{ url_for('mensalistas.cobrar', contrato_id=c.id) }}">
-                    <button type="submit" class="border border-[#8b0000] text-[#8b0000] px-4 py-2 rounded-lg font-['Lexend'] text-xs font-bold hover:bg-red-50 transition-colors">
-                        Cobrar
-                    </button>
+                <form method="POST" action="{{ url_for('mensalistas.cobrar', contrato_id=c.id) }}" class="flex flex-col items-end gap-1.5">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="next" value="{{ url_for('financeiro.index', periodo=periodo) }}">
+                    <div class="flex items-center gap-1.5">
+                        <select name="forma" onchange="this.closest('form').querySelector('.box-misto-inline').classList.toggle('hidden', this.value !== 'misto')"
+                                class="border border-zinc-200 bg-white text-zinc-700 rounded-lg px-2 py-2 font-['Lexend'] text-[11px] font-bold focus:border-[#8b0000] focus:outline-none">
+                            <option value="pix">PIX</option>
+                            <option value="cartao_credito">Crédito</option>
+                            <option value="cartao_debito">Débito</option>
+                            <option value="dinheiro">Dinheiro</option>
+                            <option value="misto">Misto</option>
+                        </select>
+                        <button type="submit" class="border border-[#8b0000] text-[#8b0000] px-3 py-2 rounded-lg font-['Lexend'] text-xs font-bold hover:bg-red-50 transition-colors">
+                            Cobrar
+                        </button>
+                    </div>
+                    <div class="box-misto-inline hidden grid grid-cols-2 gap-1.5 p-2 bg-white rounded-lg border border-zinc-200 max-w-xs">
+                        <input type="text" inputmode="decimal" name="valor_pix" placeholder="PIX (R$)" class="border border-zinc-300 rounded px-2 py-1 font-['Lexend'] text-[11px]">
+                        <input type="text" inputmode="decimal" name="valor_dinheiro" placeholder="Dinheiro (R$)" class="border border-zinc-300 rounded px-2 py-1 font-['Lexend'] text-[11px]">
+                        <input type="text" inputmode="decimal" name="valor_cartao_debito" placeholder="Débito (R$)" class="border border-zinc-300 rounded px-2 py-1 font-['Lexend'] text-[11px]">
+                        <input type="text" inputmode="decimal" name="valor_cartao_credito" placeholder="Crédito (R$)" class="border border-zinc-300 rounded px-2 py-1 font-['Lexend'] text-[11px]">
+                    </div>
                 </form>
             </div>
             {% else %}
@@ -117,7 +135,7 @@
     </div>
     
     <div class="mt-4 flex justify-center pb-8">
-        <a href="#" class="flex items-center gap-2 text-[#8b0000] font-['Lexend'] text-sm font-bold hover:underline">
+        <a href="{{ url_for('financeiro.exportar', periodo=periodo) }}" class="flex items-center gap-2 text-[#8b0000] font-['Lexend'] text-sm font-bold hover:underline">
             <span class="material-symbols-outlined">download</span> Exportar CSV
         </a>
     </div>

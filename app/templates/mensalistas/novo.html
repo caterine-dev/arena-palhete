@@ -1,78 +1,98 @@
 {% extends "base.html" %}
+{% block title %}Novo Contrato — Arena Palhete{% endblock %}
+
+{% block header %}
+<header class="bg-white flex items-center w-full px-4 py-4 fixed top-0 z-50 border-b border-zinc-200 gap-4">
+    <a href="{{ url_for('mensalistas.index') }}" class="text-primary p-2 hover:bg-zinc-100 rounded-lg transition-colors">
+        <span class="material-symbols-outlined">arrow_back</span>
+    </a>
+    <h1 class="font-['Lexend'] text-lg font-bold text-primary-container">Novo Contrato de Mensalista</h1>
+</header>
+{% endblock %}
+
 {% block content %}
-<div class="container mt-4">
-    <div class="card shadow">
-        <div class="card-header bg-primary text-white">
-            <h4 class="mb-0">Novo Contrato de Mensalista</h4>
-        </div>
-        <div class="card-body">
-            <form method="POST" action="{{ url_for('mensalistas.novo') }}">
-                
-                <div class="row mb-3">
-                    <div class="col-md-6">
-                        <label for="cliente_id" class="form-label">Cliente Responsável</label>
-                        <select class="form-select" id="cliente_id" name="cliente_id" required>
-                            <option value="">Selecione um cliente...</option>
-                            {% for c in clientes %}
-                                <option value="{{ c.id }}">{{ c.nome }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    
-                    <div class="col-md-6">
-                        <label for="plano_id" class="form-label">Plano de Locação</label>
-                        <select class="form-select" id="plano_id" name="plano_id" required>
-                            <option value="">Selecione um plano...</option>
-                            {% for p in planos %}
-                                <option value="{{ p.id }}">{{ p.nome }} ({{ p.duracao_minutos }} min) - R$ {{ "%.2f"|format(p.valor_mensal) }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
+<div class="py-4 max-w-lg mx-auto px-4 mt-16">
+    <div class="bg-white rounded-xl p-5 shadow-sm border border-zinc-200">
+        <h2 class="font-['Lexend'] text-base font-bold text-zinc-800 mb-4 flex items-center gap-2">
+            <span class="material-symbols-outlined text-primary-container">description</span>
+            Dados do Contrato
+        </h2>
+
+        <form method="POST" action="{{ url_for('mensalistas.novo') }}" class="flex flex-col gap-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="flex flex-col gap-1">
+                <label for="cliente_id" class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Cliente Responsável</label>
+                <select id="cliente_id" name="cliente_id" required class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white">
+                    <option value="">Selecione um cliente...</option>
+                    {% for c in clientes %}
+                        <option value="{{ c.id }}">{{ c.nome }} ({{ c.telefone }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="flex flex-col gap-1">
+                <label for="frequencia" class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Frequência</label>
+                <select id="frequencia" name="frequencia" required class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white">
+                    <option value="mensalista">Mensalista (Toda semana)</option>
+                    <option value="quinzenalista">Quinzenalista (A cada 15 dias)</option>
+                </select>
+            </div>
+
+            <div class="flex flex-col gap-1">
+                <label for="plano_id" class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Plano de Locação</label>
+                <select id="plano_id" name="plano_id" required class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white">
+                    <option value="">Selecione um plano...</option>
+                    {% for p in planos %}
+                        <option value="{{ p.id }}">{{ p.nome }} ({{ p.duracao_minutos }} min) — R$ {{ "%.2f"|format(p.valor_mensal) }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="flex gap-3">
+                <div class="flex-1 flex flex-col gap-1">
+                    <label for="dia_semana" class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Dia Fixo</label>
+                    <select id="dia_semana" name="dia_semana" required class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white">
+                        <option value="">Escolha o dia...</option>
+                        <option value="0">Segunda-feira</option>
+                        <option value="1">Terça-feira</option>
+                        <option value="2">Quarta-feira</option>
+                        <option value="3">Quinta-feira</option>
+                        <option value="4">Sexta-feira</option>
+                        <option value="5">Sábado</option>
+                        <option value="6">Domingo</option>
+                    </select>
                 </div>
 
-                <div class="row mb-3">
-                    <div class="col-md-3">
-                        <label for="dia_semana" class="form-label">Dia Fixo</label>
-                        <select class="form-select" id="dia_semana" name="dia_semana" required>
-                            <option value="">Escolha o dia...</option>
-                            <option value="0">Segunda-feira</option>
-                            <option value="1">Terça-feira</option>
-                            <option value="2">Quarta-feira</option>
-                            <option value="3">Quinta-feira</option>
-                            <option value="4">Sexta-feira</option>
-                            <option value="5">Sábado</option>
-                            <option value="6">Domingo</option>
-                        </select>
-                    </div>
+                <div class="flex-1 flex flex-col gap-1">
+                    <label for="hora_inicio" class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Horário Início</label>
+                    <input type="time" id="hora_inicio" name="hora_inicio" required class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white">
+                </div>
+            </div>
+            <p class="text-[11px] text-zinc-500 font-['Lexend'] -mt-2">O horário de término é calculado automaticamente conforme o plano escolhido.</p>
 
-                    <div class="col-md-3">
-                        <label for="hora_inicio" class="form-label">Horário Início</label>
-                        <input type="time" class="form-control" id="hora_inicio" name="hora_inicio" required>
-                        <div class="form-text text-success" style="font-size: 0.75rem;">
-                            <i class="bi bi-info-circle"></i> O término é calculado pelo plano.
-                        </div>
-                    </div>
-
-                    <div class="col-md-3">
-                        <label for="data_inicio" class="form-label">Data Início</label>
-                        <input type="date" class="form-control" id="data_inicio" name="data_inicio" required>
-                    </div>
-
-                    <div class="col-md-3">
-                        <label for="data_fim" class="form-label">Data Fim (Último dia)</label>
-                        <input type="date" class="form-control" id="data_fim" name="data_fim" required>
-                    </div>
+            <div class="flex gap-3">
+                <div class="flex-1 flex flex-col gap-1">
+                    <label for="data_inicio" class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Data Início</label>
+                    <input type="date" id="data_inicio" name="data_inicio" required class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white">
                 </div>
 
-                <div class="d-flex justify-content-end mt-4">
-                    <a href="{{ url_for('mensalistas.index') }}" class="btn btn-secondary me-2">Cancelar</a>
-                    <button type="submit" class="btn btn-success">
-                        <i class="bi bi-check-lg"></i> Salvar Mensalista
-                    </button>
+                <div class="flex-1 flex flex-col gap-1">
+                    <label for="data_fim" class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Data Fim</label>
+                    <input type="date" id="data_fim" name="data_fim" required class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white">
                 </div>
+            </div>
 
-            </form>
-        </div>
+            <div class="flex gap-3 mt-4">
+                <a href="{{ url_for('mensalistas.index') }}" class="flex-1 text-center border border-zinc-300 text-zinc-700 py-3.5 rounded-xl font-['Lexend'] font-bold text-xs hover:bg-zinc-50 transition-colors">
+                    CANCELAR
+                </a>
+                <button type="submit" class="flex-[2] bg-[#8b0000] text-white py-3.5 rounded-xl font-['Lexend'] font-bold text-xs hover:bg-red-800 transition-colors shadow-sm flex items-center justify-center gap-1.5">
+                    <span class="material-symbols-outlined text-base">check</span>
+                    SALVAR CONTRATO
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 {% endblock %}

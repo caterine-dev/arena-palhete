@@ -19,23 +19,72 @@
         </h2>
 
         <form method="POST" class="flex flex-col gap-5">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-            <div class="flex flex-col gap-3 p-4 bg-zinc-50 rounded-xl border border-zinc-100">
+            <div class="flex flex-col gap-4 p-4 bg-zinc-50 rounded-xl border border-zinc-100">
                 <h3 class="font-['Lexend'] text-xs font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-1">
-                    <span class="material-symbols-outlined text-[16px]">schedule</span> Funcionamento
+                    <span class="material-symbols-outlined text-[16px]">schedule</span> Horário de Funcionamento
                 </h3>
-                <div class="flex gap-4">
-                    <div class="flex-1 flex flex-col gap-1">
-                        <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase">Abre às (Hora)</label>
-                        <input type="number" name="hora_abertura" value="{{ configs.hora_abertura }}" min="0" max="23" required
-                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none"/>
-                    </div>
-                    <div class="flex-1 flex flex-col gap-1">
-                        <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase">Fecha às (Hora)</label>
-                        <input type="number" name="hora_fechamento" value="{{ configs.hora_fechamento }}" min="0" max="23" required
-                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none"/>
+
+                <div>
+                    <p class="font-['Lexend'] text-[11px] font-bold text-zinc-700 mb-2">Segunda a Sexta</p>
+                    <div class="flex gap-4">
+                        <div class="flex-1 flex flex-col gap-1">
+                            <label class="font-['Lexend'] text-[10px] font-bold text-zinc-500 uppercase">Abre às</label>
+                            <input type="time" name="semana_abertura" value="{{ configs.semana_abertura }}" required
+                                   class="w-full border border-zinc-300 rounded-lg px-3 py-2.5 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white"/>
+                        </div>
+                        <div class="flex-1 flex flex-col gap-1">
+                            <label class="font-['Lexend'] text-[10px] font-bold text-zinc-500 uppercase">Fecha às</label>
+                            <input type="time" name="semana_fechamento" value="{{ configs.semana_fechamento }}" required
+                                   class="w-full border border-zinc-300 rounded-lg px-3 py-2.5 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white"/>
+                        </div>
                     </div>
                 </div>
+
+                <div class="pt-3 border-t border-zinc-200">
+                    <p class="font-['Lexend'] text-[11px] font-bold text-zinc-700 mb-2">Sábado e Domingo</p>
+                    <div class="flex gap-4">
+                        <div class="flex-1 flex flex-col gap-1">
+                            <label class="font-['Lexend'] text-[10px] font-bold text-zinc-500 uppercase">Abre às</label>
+                            <input type="time" name="fds_abertura" value="{{ configs.fds_abertura }}" required
+                                   class="w-full border border-zinc-300 rounded-lg px-3 py-2.5 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white"/>
+                        </div>
+                        <div class="flex-1 flex flex-col gap-1">
+                            <label class="font-['Lexend'] text-[10px] font-bold text-zinc-500 uppercase">Fecha às</label>
+                            <input type="time" name="fds_fechamento" value="{{ configs.fds_fechamento }}" required
+                                   class="w-full border border-zinc-300 rounded-lg px-3 py-2.5 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white"/>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-2 p-4 bg-zinc-50 rounded-xl border border-zinc-100">
+                <h3 class="font-['Lexend'] text-xs font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[16px]">calendar_month</span> Google Agenda
+                </h3>
+                <div class="flex flex-col gap-1">
+                    <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase">Nome ou ID da Agenda</label>
+                    <input type="text" name="google_calendar_id" value="{{ configs.google_calendar_id }}" placeholder="Ex: RESERVAS ARENA ou ...@group.calendar.google.com" required
+                           class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white"/>
+                </div>
+                <p class="text-[10px] text-zinc-500 font-['Lexend'] leading-relaxed">
+                    Informe o nome exato da agenda (ex.: <strong>RESERVAS ARENA</strong>) ou o ID dela no Google Calendar (<code>...@group.calendar.google.com</code>). Ela precisa estar compartilhada com o e-mail da conta de serviço do arquivo <code>credenciais_google.json</code>.
+                </p>
+            </div>
+
+            <div class="flex flex-col gap-2 p-4 bg-zinc-50 rounded-xl border border-zinc-100">
+                <h3 class="font-['Lexend'] text-xs font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[16px]">table_chart</span> Planilha Google (Financeiro)
+                </h3>
+                <div class="flex flex-col gap-1">
+                    <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase">Link ou ID da Planilha</label>
+                    <input type="text" name="google_sheet_id" value="{{ configs.google_sheet_id }}" placeholder="Cole o link completo da planilha do Google Drive..."
+                           class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white"/>
+                </div>
+                <p class="text-[10px] text-zinc-500 font-['Lexend'] leading-relaxed">
+                    Compartilhe a planilha como <strong>Editor</strong> com <code>robo-agenda@arena-palhete.iam.gserviceaccount.com</code> e ative a <strong>Google Sheets API</strong> no Google Cloud. O sistema cria automaticamente as abas <strong>Resumo Financeiro</strong>, <strong>Avulsos</strong> e <strong>Mensalistas</strong> sem apagar suas abas antigas.
+                </p>
             </div>
 
             <div class="flex flex-col gap-3 p-4 bg-zinc-50 rounded-xl border border-zinc-100">
@@ -46,17 +95,17 @@
                     <div class="flex-1 flex flex-col gap-1">
                         <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase">1 Hora</label>
                         <input type="text" name="valor_avulso_1h" value="{{ configs.valor_avulso_1h }}" required
-                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none"/>
+                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white"/>
                     </div>
                     <div class="flex-1 flex flex-col gap-1">
                         <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase">1h 30min</label>
                         <input type="text" name="valor_avulso_1h30" value="{{ configs.valor_avulso_1h30 }}" required
-                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none"/>
+                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white"/>
                     </div>
                     <div class="flex-1 flex flex-col gap-1">
                         <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase">2 Horas</label>
                         <input type="text" name="valor_avulso_2h" value="{{ configs.valor_avulso_2h }}" required
-                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none"/>
+                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white"/>
                     </div>
                 </div>
             </div>
@@ -69,17 +118,17 @@
                     <div class="flex-1 flex flex-col gap-1">
                         <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase">Plano 1h</label>
                         <input type="text" name="valor_mensal_1h" value="{{ planos.get('1h', '600.00') }}" required
-                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none"/>
+                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white"/>
                     </div>
                     <div class="flex-1 flex flex-col gap-1">
                         <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase">Plano 1h30</label>
                         <input type="text" name="valor_mensal_1h30" value="{{ planos.get('1h30', '700.00') }}" required
-                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none"/>
+                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white"/>
                     </div>
                     <div class="flex-1 flex flex-col gap-1">
                         <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase">Plano 2h</label>
                         <input type="text" name="valor_mensal_2h" value="{{ planos.get('2h', '800.00') }}" required
-                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none"/>
+                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-primary-container focus:outline-none bg-white"/>
                     </div>
                 </div>
                 <p class="text-[10px] text-zinc-400 font-['Lexend'] mt-1">Isso afetará os próximos pagamentos de todos os planos cadastrados.</p>
@@ -91,8 +140,29 @@
             </button>
         </form>
     </div>
-    
-    <div class="mt-8 mb-4 p-4 bg-zinc-50 rounded-xl border border-zinc-200 flex items-center justify-between shadow-sm">
+
+    {% if configs.google_sheet_id %}
+    <div class="mt-6 p-4 bg-green-50/70 rounded-xl border border-green-200 flex flex-col gap-3 shadow-xs">
+        <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-green-700 text-2xl">cloud_sync</span>
+                <div>
+                    <h3 class="font-['Lexend'] text-sm font-bold text-zinc-800">Sincronização Google Sheets</h3>
+                    <p class="text-[10px] text-zinc-600 font-['Lexend']">Cria/atualiza o Resumo Financeiro e envia todos os lançamentos do sistema.</p>
+                </div>
+            </div>
+        </div>
+        <form method="POST" action="{{ url_for('ajustes.sincronizar_planilha') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="w-full bg-[#137333] text-white py-3 rounded-xl font-['Lexend'] text-xs font-bold hover:bg-[#0f5c28] transition-colors flex items-center justify-center gap-2">
+                <span class="material-symbols-outlined text-base">sync</span>
+                CRIAR ABAS E SINCRONIZAR PLANILHA AGORA
+            </button>
+        </form>
+    </div>
+    {% endif %}
+
+    <div class="mt-6 mb-4 p-4 bg-zinc-50 rounded-xl border border-zinc-200 flex items-center justify-between shadow-sm">
         <div class="flex items-center gap-3">
             <span class="material-symbols-outlined text-zinc-500 text-2xl">shield_person</span>
             <div>
@@ -100,16 +170,16 @@
                 <p class="text-[10px] text-zinc-500 font-['Lexend']">Cadastre novos funcionários</p>
             </div>
         </div>
-        <a href="/usuarios/" class="bg-zinc-800 text-white px-4 py-2 rounded-lg font-['Lexend'] text-xs font-bold hover:bg-black transition-colors">
+        <a href="{{ url_for('usuarios.index') }}" class="bg-zinc-800 text-white px-4 py-2 rounded-lg font-['Lexend'] text-xs font-bold hover:bg-black transition-colors">
             GERENCIAR
         </a>
     </div>
 
     <div class="mt-8 flex justify-center">
-         <a href="/logout" class="flex items-center gap-2 text-red-500 hover:text-red-700 font-['Lexend'] text-sm font-bold transition-colors">
-             <span class="material-symbols-outlined text-[18px]">logout</span>
-             Sair do Sistema
-         </a>
+        <a href="{{ url_for('auth.logout') }}" class="flex items-center gap-2 text-red-500 hover:text-red-700 font-['Lexend'] text-sm font-bold transition-colors">
+            <span class="material-symbols-outlined text-[18px]">logout</span>
+            Sair do Sistema
+        </a>
     </div>
 </div>
 {% endblock %}

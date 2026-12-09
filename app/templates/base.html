@@ -4,7 +4,7 @@
     <meta charset="utf-8"/>
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
     <title>{% block title %}Arena Palhete{% endblock %}</title>
-    
+
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏟️</text></svg>">
 
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
@@ -111,17 +111,21 @@
     {# Flash messages #}
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
-            <div class="fixed top-4 right-4 z-[100] flex flex-col gap-2">
+            <div id="flash-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm">
                 {% for category, message in messages %}
-                <div class="px-4 py-3 rounded-xl shadow-lg font-body-sm text-white flex items-center gap-2
+                <div class="flash-toast px-4 py-3 rounded-xl shadow-lg font-body-sm text-white flex items-center gap-2 transition-opacity duration-300
                     {% if category == 'error' %}bg-error
                     {% elif category == 'success' %}bg-[#137333]
+                    {% elif category == 'warning' %}bg-amber-600
                     {% elif category == 'info' %}bg-secondary
                     {% else %}bg-tertiary{% endif %}">
                     <span class="material-symbols-outlined text-[18px]">
-                        {% if category == 'error' %}error{% elif category == 'success' %}check_circle{% else %}info{% endif %}
+                        {% if category == 'error' %}error{% elif category == 'success' %}check_circle{% elif category == 'warning' %}warning{% else %}info{% endif %}
                     </span>
-                    {{ message }}
+                    <span class="flex-1">{{ message }}</span>
+                    <button type="button" onclick="this.parentElement.remove()" class="opacity-70 hover:opacity-100 ml-1">
+                        <span class="material-symbols-outlined text-[16px]">close</span>
+                    </button>
                 </div>
                 {% endfor %}
             </div>
@@ -133,7 +137,7 @@
         <div class="text-xl font-black text-red-900 uppercase tracking-wider font-['Lexend']">Arena Palhete</div>
         <div class="flex items-center gap-4">
             <span class="text-sm text-on-surface-variant font-['Lexend']">{{ current_user.nome }}</span>
-            <a href="{{ url_for('auth.logout') }}" class="text-zinc-500 hover:bg-zinc-100 p-2 rounded-lg transition-colors">
+            <a href="{{ url_for('auth.logout') }}" class="text-zinc-500 hover:bg-zinc-100 p-2 rounded-lg transition-colors" title="Sair">
                 <span class="material-symbols-outlined">logout</span>
             </a>
         </div>
@@ -153,36 +157,64 @@
     </main>
 
     {% block nav %}
-    <nav class="fixed bottom-0 left-0 right-0 flex justify-around items-center px-4 py-2 bg-white border-t border-zinc-200 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] z-50">
+    <nav class="fixed bottom-0 left-0 right-0 flex justify-around items-center px-2 py-2 bg-white border-t border-zinc-200 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] z-50">
         <a href="{{ url_for('agenda.index') }}"
-           class="flex flex-col items-center justify-center p-2 rounded-lg transition-all
+           class="flex flex-col items-center justify-center px-2 py-1.5 rounded-lg transition-all
            {% if request.blueprint == 'agenda' %}text-red-900 bg-red-50/50{% else %}text-zinc-500 hover:text-red-700{% endif %}">
             <span class="material-symbols-outlined">calendar_today</span>
-            <span class="font-['Lexend'] text-xs font-semibold">Agenda</span>
+            <span class="font-['Lexend'] text-[11px] font-semibold">Agenda</span>
         </a>
         <a href="{{ url_for('mensalistas.index') }}"
-           class="flex flex-col items-center justify-center p-2 rounded-lg transition-all
+           class="flex flex-col items-center justify-center px-2 py-1.5 rounded-lg transition-all
            {% if request.blueprint == 'mensalistas' %}text-red-900 bg-red-50/50{% else %}text-zinc-500 hover:text-red-700{% endif %}">
             <span class="material-symbols-outlined">group</span>
-            <span class="font-['Lexend'] text-xs font-semibold">Mensalistas</span>
+            <span class="font-['Lexend'] text-[11px] font-semibold">Mensalistas</span>
         </a>
-        <a href="{{ url_for('financeiro.index') }}"
-           class="flex flex-col items-center justify-center p-2 rounded-lg transition-all
-           {% if request.blueprint == 'financeiro' %}text-red-900 bg-red-50/50{% else %}text-zinc-500 hover:text-red-700{% endif %}">
-            <span class="material-symbols-outlined">payments</span>
-            <span class="font-['Lexend'] text-xs font-semibold">Financeiro</span>
+        <a href="{{ url_for('contratos.index') }}"
+           class="flex flex-col items-center justify-center px-2 py-1.5 rounded-lg transition-all
+           {% if request.blueprint == 'contratos' %}text-red-900 bg-red-50/50{% else %}text-zinc-500 hover:text-red-700{% endif %}">
+            <span class="material-symbols-outlined">description</span>
+            <span class="font-['Lexend'] text-[11px] font-semibold">Contratos</span>
         </a>
         {% if current_user.is_gerente() %}
-        <a href="/ajustes/"
-           class="flex flex-col items-center justify-center p-2 rounded-lg transition-all
+        <a href="{{ url_for('financeiro.index') }}"
+           class="flex flex-col items-center justify-center px-2 py-1.5 rounded-lg transition-all
+           {% if request.blueprint == 'financeiro' %}text-red-900 bg-red-50/50{% else %}text-zinc-500 hover:text-red-700{% endif %}">
+            <span class="material-symbols-outlined">payments</span>
+            <span class="font-['Lexend'] text-[11px] font-semibold">Financeiro</span>
+        </a>
+        <a href="{{ url_for('ajustes.index') }}"
+           class="flex flex-col items-center justify-center px-2 py-1.5 rounded-lg transition-all
            {% if request.blueprint in ['ajustes', 'usuarios'] %}text-red-900 bg-red-50/50{% else %}text-zinc-500 hover:text-red-700{% endif %}">
             <span class="material-symbols-outlined">settings</span>
-            <span class="font-['Lexend'] text-xs font-semibold">Ajustes</span>
+            <span class="font-['Lexend'] text-[11px] font-semibold">Ajustes</span>
         </a>
         {% endif %}
     </nav>
     {% endblock %}
 
+    <script>
+        setTimeout(() => {
+            document.querySelectorAll('.flash-toast').forEach(el => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 300);
+            });
+        }, 5500);
+
+        // Máscara automática de telefone brasileiro (00) 00000-0000
+        function formatarTelefoneBR(valor) {
+            let d = (valor || '').replace(/\D/g, '').slice(0, 11);
+            if (d.length <= 2) return d ? `(${d}` : '';
+            if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+            if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+            return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+        }
+        document.addEventListener('input', function(e) {
+            if (e.target && (e.target.type === 'tel' || e.target.hasAttribute('data-mask-phone'))) {
+                e.target.value = formatarTelefoneBR(e.target.value);
+            }
+        });
+    </script>
     {% block extra_scripts %}{% endblock %}
 </body>
 </html>

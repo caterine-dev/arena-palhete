@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block title %}Contratos — Arena Palhete{% endblock %}
+
+{% block content %}
+<div class="py-4 px-2 sm:px-4 flex flex-col gap-4 max-w-2xl mx-auto">
+
+    <div class="flex items-center justify-between mt-2">
+        <div>
+            <h1 class="font-['Lexend'] text-2xl font-black text-zinc-800 uppercase tracking-tight">Contratos</h1>
+            <p class="font-['Lexend'] text-xs text-zinc-500">Contratos assinados dos mensalistas e quinzenalistas</p>
+        </div>
+        <a href="{{ url_for('clientes.novo') }}" class="bg-[#8b0000] text-white px-3.5 py-2 rounded-xl font-['Lexend'] text-xs font-bold shadow-sm flex items-center gap-1 hover:bg-red-800 transition-colors">
+            <span class="material-symbols-outlined text-sm">person_add</span> NOVO
+        </a>
+    </div>
+
+    {# Resumo rápido #}
+    <div class="grid grid-cols-2 gap-3">
+        <div class="bg-white rounded-xl border border-zinc-200 p-3.5 shadow-xs flex items-center justify-between">
+            <div>
+                <p class="font-['Lexend'] text-[10px] font-bold uppercase tracking-wider text-zinc-500">Assinados</p>
+                <p class="font-['Lexend'] text-2xl font-black text-green-700">{{ total_enviados }}</p>
+            </div>
+            <span class="material-symbols-outlined text-green-600 text-2xl bg-green-50 p-2 rounded-lg">task</span>
+        </div>
+        <div class="bg-white rounded-xl border border-zinc-200 p-3.5 shadow-xs flex items-center justify-between">
+            <div>
+                <p class="font-['Lexend'] text-[10px] font-bold uppercase tracking-wider text-zinc-500">Sem Envio</p>
+                <p class="font-['Lexend'] text-2xl font-black text-amber-600">{{ total_pendentes }}</p>
+            </div>
+            <span class="material-symbols-outlined text-amber-600 text-2xl bg-amber-50 p-2 rounded-lg">upload_file</span>
+        </div>
+    </div>
+
+    {# Busca + Filtros #}
+    <div class="flex flex-col gap-3">
+        <form method="GET" action="{{ url_for('contratos.index') }}" class="relative">
+            <input type="hidden" name="filtro" value="{{ filtro }}">
+            <span class="material-symbols-outlined text-zinc-400 text-lg absolute left-3 top-1/2 -translate-y-1/2">search</span>
+            <input type="text" name="q" value="{{ busca }}" placeholder="Buscar mensalista por nome ou telefone..."
+                   class="w-full bg-white border border-zinc-200 rounded-xl pl-10 pr-9 py-2.5 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none shadow-xs">
+            {% if busca %}
+            <a href="{{ url_for('contratos.index', filtro=filtro) }}" class="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600">
+                <span class="material-symbols-outlined text-lg">close</span>
+            </a>
+            {% endif %}
+        </form>
+
+        <div class="flex gap-5 border-b border-zinc-200 pb-2 overflow-x-auto">
+            {% for f, label in [('todos','Todos (' ~ total_ativos ~ ')'),('enviados','Enviados (' ~ total_enviados ~ ')'),('pendentes','Sem contrato (' ~ total_pendentes ~ ')')] %}
+            <a href="{{ url_for('contratos.index', filtro=f, q=busca) }}"
+               class="font-['Lexend'] text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors
+                      {% if filtro == f %}text-[#8b0000] border-b-2 border-[#8b0000] pb-2{% else %}text-zinc-400 hover:text-zinc-600{% endif %}">
+                {{ label }}
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+
+    {# Lista de Contratos #}
+    {% if itens %}
+    <div class="flex flex-col gap-4 mt-1">
+        {% for item in itens %}
+        {% set c = item.contrato %}
+        {% set doc = item.documento %}
+        <div class="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-5 shadow-xs relative overflow-hidden">
+            <div class="absolute left-0 top-0 bottom-0 w-1.5 {% if doc %}bg-green-500{% else %}bg-amber-400{% endif %}"></div>
+
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <a href="{{ url_for('clientes.ficha', cliente_id=c.cliente_id) }}"
+                           class="font-['Lexend'] text-base sm:text-lg font-bold text-zinc-800 hover:text-[#8b0000] transition-colors">
+                            {{ c.cliente.nome if c.cliente else 'Cliente não encontrado' }}
+                        </a>
+                        {% if doc %}
+                            <span class="bg-green-50 text-green-700 border border-green-200 text-[10px] font-['Lexend'] font-bold px-2 py-0.5 rounded-full uppercase">
+                                Assinado ✓
+                            </span>
+                        {% else %}
+                            <span class="bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-['Lexend'] font-bold px-2 py-0.5 rounded-full uppercase">
+                                Pendente
+                            </span>
+                        {% endif %}
+                    </div>
+
+                    <p class="text-xs text-zinc-500 font-['Lexend'] mt-1 flex items-center gap-1 flex-wrap">
+                        <span class="material-symbols-outlined text-sm">schedule</span>
+                        <span>{{ c.frequencia|capitalize }} • Plano {{ c.plano.nome }}</span>
+                        <span>• {{ item.dia_nome }} {{ c.hora_inicio.strftime('%H:%M') }}–{{ c.hora_fim.strftime('%H:%M') }}</span>
+                    </p>
+                </div>
+
+                {% if c.cliente and c.cliente.telefone %}
+                {% set msg_wpp = 'Olá ' ~ c.cliente.nome ~ '! Tudo bem? Precisamos do seu contrato de mensalista assinado da Arena Palhete.' %}
+                <a href="{{ whatsapp_link(c.cliente.telefone, '' if doc else msg_wpp) }}" target="_blank" rel="noopener"
+                   class="p-2 rounded-xl bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 transition-colors flex-none"
+                   title="Abrir WhatsApp">
+                    <span class="material-symbols-outlined text-lg">chat</span>
+                </a>
+                {% endif %}
+            </div>
+
+            {% if doc %}
+            <div class="mt-3 p-3 bg-zinc-50 border border-zinc-200 rounded-xl flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="material-symbols-outlined text-[#8b0000] text-xl flex-none">
+                            {% if doc.nome_original.lower().endswith('.pdf') %}picture_as_pdf{% else %}image{% endif %}
+                        </span>
+                        <div class="min-w-0">
+                            <p class="font-['Lexend'] text-xs font-bold text-zinc-800 truncate">{{ doc.nome_original }}</p>
+                            <p class="font-['Lexend'] text-[10px] text-zinc-500">
+                                Enviado em {{ doc.criado_em.strftime('%d/%m/%Y %H:%M') }}
+                                {% if doc.enviado_por %} por {{ doc.enviado_por }}{% endif %}
+                                {% if doc.tamanho_bytes %} • {{ '%.0f'|format(doc.tamanho_bytes / 1024) }} KB{% endif %}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 flex-none">
+                        <a href="{{ url_for('contratos.ver_arquivo', doc_id=doc.id) }}" target="_blank"
+                           class="px-3 py-1.5 bg-zinc-800 text-white rounded-lg font-['Lexend'] text-[11px] font-bold hover:bg-black transition-colors flex items-center gap-1">
+                            <span class="material-symbols-outlined text-sm">visibility</span> Ver
+                        </a>
+                        <a href="{{ url_for('contratos.ver_arquivo', doc_id=doc.id, download='1') }}"
+                           class="p-1.5 border border-zinc-300 bg-white text-zinc-700 rounded-lg hover:bg-zinc-100 transition-colors" title="Baixar">
+                            <span class="material-symbols-outlined text-base">download</span>
+                        </a>
+                        <form action="{{ url_for('contratos.excluir_arquivo', doc_id=doc.id) }}" method="POST" class="inline">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" onclick="return confirm('Deseja remover este arquivo de contrato?')"
+                                    class="p-1.5 border border-red-200 bg-white text-red-600 rounded-lg hover:bg-red-50 transition-colors" title="Excluir arquivo">
+                                <span class="material-symbols-outlined text-base">delete</span>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                {% if doc.observacoes %}
+                <p class="text-[11px] text-zinc-600 font-['Lexend'] bg-white px-2.5 py-1.5 rounded-lg border border-zinc-100">
+                    <strong>Obs.:</strong> {{ doc.observacoes }}
+                </p>
+                {% endif %}
+
+                {% if item.todos_docs|length > 1 %}
+                <details class="text-[11px] font-['Lexend'] text-zinc-500 pt-1">
+                    <summary class="cursor-pointer font-semibold hover:text-zinc-700">Ver anexos anteriores ({{ item.todos_docs|length - 1 }})</summary>
+                    <div class="mt-2 flex flex-col gap-1.5">
+                        {% for ant in item.todos_docs[1:] %}
+                        <div class="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-zinc-200">
+                            <span class="truncate">{{ ant.nome_original }} ({{ ant.criado_em.strftime('%d/%m/%Y') }})</span>
+                            <a href="{{ url_for('contratos.ver_arquivo', doc_id=ant.id) }}" target="_blank" class="text-[#8b0000] font-bold ml-2">Abrir</a>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </details>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {# Formulário de Envio / Novo Anexo #}
+            <details class="mt-3" {% if not doc %}open{% endif %}>
+                <summary class="cursor-pointer font-['Lexend'] text-xs font-bold text-[#8b0000] flex items-center gap-1 select-none">
+                    <span class="material-symbols-outlined text-base">upload_file</span>
+                    {% if doc %}Enviar nova versão / anexo{% else %}Enviar contrato escaneado (PDF ou Foto){% endif %}
+                </summary>
+                <form action="{{ url_for('contratos.upload', contrato_id=c.id) }}" method="POST" enctype="multipart/form-data"
+                      class="mt-2.5 flex flex-col gap-2.5 bg-zinc-50 p-3 rounded-xl border border-dashed border-zinc-300">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="file" name="arquivo" accept="application/pdf,image/*" required
+                           class="w-full text-xs font-['Lexend'] text-zinc-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-zinc-800 file:text-white hover:file:bg-black cursor-pointer">
+                    <input type="text" name="observacoes" placeholder="Observação opcional (ex: Assinado em 10/12)"
+                           class="w-full bg-white border border-zinc-200 rounded-lg px-3 py-2 font-['Lexend'] text-xs focus:border-[#8b0000] focus:outline-none">
+                    <button type="submit" class="w-full bg-[#8b0000] text-white py-2.5 rounded-xl font-['Lexend'] text-xs font-bold hover:bg-red-800 transition-colors flex items-center justify-center gap-1.5">
+                        <span class="material-symbols-outlined text-base">cloud_upload</span>
+                        SALVAR CONTRATO ESCANEADO
+                    </button>
+                </form>
+            </details>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="flex flex-col items-center justify-center py-16 text-zinc-400 gap-3 bg-white rounded-2xl border border-dashed border-zinc-200">
+        <span class="material-symbols-outlined text-5xl">description</span>
+        <p class="font-['Lexend'] text-sm font-semibold">Nenhum contrato encontrado neste filtro.</p>
+        <a href="{{ url_for('clientes.novo') }}" class="text-xs font-['Lexend'] font-bold text-[#8b0000] hover:underline">
+            Cadastrar um mensalista
+        </a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

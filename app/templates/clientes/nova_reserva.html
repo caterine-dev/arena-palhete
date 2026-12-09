@@ -3,7 +3,7 @@
 
 {% block header %}
 <header class="bg-white flex items-center w-full px-4 py-4 fixed top-0 z-50 border-b border-zinc-200 gap-4">
-    <a href="javascript:history.back()" class="text-[#8b0000] p-2 hover:bg-zinc-100 rounded-lg transition-colors">
+    <a href="{{ url_for('agenda.index', data=request.args.get('data', hoje)) }}" class="text-[#8b0000] p-2 hover:bg-zinc-100 rounded-lg transition-colors">
         <span class="material-symbols-outlined">arrow_back</span>
     </a>
     <h1 class="font-['Lexend'] text-lg font-bold text-[#8b0000]">Nova Reserva</h1>
@@ -11,41 +11,77 @@
 {% endblock %}
 
 {% block content %}
-<div class="py-4 max-w-lg mx-auto px-4 mt-16">
-    <form method="POST" class="flex flex-col gap-6">
-        
+<div class="py-4 max-w-lg mx-auto px-4 mt-4">
+    <form method="POST" id="form-nova-reserva" class="flex flex-col gap-5">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="modo_cliente" id="modo_cliente" value="existente">
+
+        {# BLOCO 1: CLIENTE (BUSCAR OU CADASTRO RÁPIDO NA MESMA TELA) #}
         <div class="bg-white rounded-xl p-5 shadow-sm border border-zinc-200">
             <div class="flex justify-between items-center mb-4">
                 <h2 class="font-['Lexend'] text-base font-bold text-[#8b0000] flex items-center gap-2">
                     <span class="material-symbols-outlined text-[20px]">person</span> Cliente
                 </h2>
-                <a href="{{ url_for('clientes.novo') }}" class="text-xs font-['Lexend'] font-bold text-[#8b0000] hover:underline flex items-center gap-1">
-                    <span class="material-symbols-outlined text-[16px]">person_add</span> Cadastrar Novo
+                <a href="{{ url_for('clientes.novo') }}" class="text-[11px] font-['Lexend'] font-semibold text-zinc-500 hover:text-[#8b0000] hover:underline flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[15px]">stars</span> Mensalista?
                 </a>
             </div>
 
-            <div class="flex flex-col gap-1 relative">
-                <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Buscar Cliente</label>
-                
-                {% if cliente %}
-                    <input type="hidden" name="cliente_id" value="{{ cliente.id }}">
-                    <div class="flex items-center justify-between w-full border border-zinc-300 bg-zinc-50 rounded-lg px-3 py-3">
-                        <span class="font-['Lexend'] text-sm font-semibold text-zinc-800">{{ cliente.nome }}</span>
-                        <a href="{{ url_for('clientes.nova_reserva', data=request.args.get('data', hoje)) }}" class="text-zinc-400 hover:text-red-600 transition-colors">
-                            <span class="material-symbols-outlined text-[18px]">close</span>
-                        </a>
+            {% if cliente %}
+                <input type="hidden" name="cliente_id" value="{{ cliente.id }}">
+                <div class="flex items-center justify-between w-full border border-zinc-300 bg-zinc-50 rounded-lg px-3 py-3">
+                    <div>
+                        <span class="font-['Lexend'] text-sm font-semibold text-zinc-800 block">{{ cliente.nome }}</span>
+                        <span class="font-['Lexend'] text-[11px] text-zinc-500">{{ cliente.telefone }}</span>
                     </div>
-                {% else %}
-                    <input type="hidden" name="cliente_id" id="cliente_id_input" required>
-                    <input type="text" id="busca_cliente" placeholder="Digite o nome ou telefone..." autocomplete="off" class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none"/>
-                    
+                    <a href="{{ url_for('clientes.nova_reserva', data=request.args.get('data', hoje), hora=hora_inicial) }}" class="text-zinc-400 hover:text-red-600 transition-colors" title="Trocar cliente">
+                        <span class="material-symbols-outlined text-[18px]">close</span>
+                    </a>
+                </div>
+            {% else %}
+                <div class="grid grid-cols-2 gap-1 bg-zinc-100 p-1 rounded-xl mb-4">
+                    <button type="button" id="tab-cliente-existente" onclick="alternarModoCliente('existente')"
+                            class="py-2 rounded-lg font-['Lexend'] text-xs font-bold transition-all bg-white text-[#8b0000] shadow-xs">
+                        Já cadastrado
+                    </button>
+                    <button type="button" id="tab-cliente-novo" onclick="alternarModoCliente('novo')"
+                            class="py-2 rounded-lg font-['Lexend'] text-xs font-bold transition-all text-zinc-500 hover:text-zinc-700">
+                        + Novo cliente
+                    </button>
+                </div>
+
+                {# Painel: Cliente já cadastrado #}
+                <div id="painel-cliente-existente" class="flex flex-col gap-1 relative">
+                    <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Buscar Cliente</label>
+                    <input type="hidden" name="cliente_id" id="cliente_id_input">
+                    <input type="text" id="busca_cliente" placeholder="Digite o nome ou telefone..." autocomplete="off"
+                           class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none"/>
+
                     <ul id="lista_clientes" class="absolute top-[65px] left-0 right-0 bg-white border border-zinc-200 rounded-lg shadow-xl max-h-48 overflow-y-auto z-50 hidden">
                     </ul>
                     <p class="text-[10px] text-zinc-400 font-['Lexend'] mt-1" id="cliente_selecionado_msg">Nenhum cliente selecionado.</p>
-                {% endif %}
-            </div>
+                </div>
+
+                {# Painel: Cadastro rápido de novo cliente avulso #}
+                <div id="painel-cliente-novo" class="hidden flex flex-col gap-3">
+                    <div class="flex flex-col gap-1">
+                        <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Nome do Cliente</label>
+                        <input type="text" name="novo_nome" id="novo_nome" placeholder="Ex: Carlos Eduardo"
+                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none"/>
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">WhatsApp / Telefone</label>
+                        <input type="tel" name="novo_telefone" id="novo_telefone" placeholder="(21) 99999-9999" data-mask-phone
+                               class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none"/>
+                    </div>
+                    <p class="text-[10px] text-zinc-500 font-['Lexend']">
+                        O cliente será salvo automaticamente como avulso junto com esta reserva.
+                    </p>
+                </div>
+            {% endif %}
         </div>
 
+        {# BLOCO 2: HORÁRIO + BOTÕES RÁPIDOS DE DURAÇÃO #}
         <div class="bg-white rounded-xl p-5 shadow-sm border border-zinc-200">
             <h2 class="font-['Lexend'] text-base font-bold text-[#8b0000] mb-4 flex items-center gap-2">
                 <span class="material-symbols-outlined text-[20px]">schedule</span> Horário
@@ -53,22 +89,44 @@
             <div class="flex flex-col gap-4">
                 <div class="flex flex-col gap-1">
                     <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Data da Reserva</label>
-                    <input type="date" name="data" value="{{ request.args.get('data', hoje) }}" required class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none"/>
+                    <input type="date" name="data" id="data_reserva" value="{{ request.args.get('data', hoje) }}" required class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none"/>
                 </div>
-                
+
                 <div class="flex gap-4">
                     <div class="flex-1 flex flex-col gap-1">
                         <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Início</label>
-                        <input type="time" name="hora_inicio" id="hora_inicio" required class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none" onchange="calcularValorInteligente()"/>
+                        <input type="time" name="hora_inicio" id="hora_inicio" value="{{ hora_inicial }}" required class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none"/>
                     </div>
                     <div class="flex-1 flex flex-col gap-1">
                         <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Fim</label>
-                        <input type="time" name="hora_fim" id="hora_fim" required class="w-full border border-[#8b0000] rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:outline-none" onchange="calcularValorInteligente()"/>
+                        <input type="time" name="hora_fim" id="hora_fim" value="{{ hora_final_padrao }}" required class="w-full border border-[#8b0000] rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:outline-none"/>
                     </div>
                 </div>
+
+                {# Botões rápidos de duração #}
+                <div class="flex flex-col gap-1.5">
+                    <span class="font-['Lexend'] text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Duração rápida</span>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" data-duracao="60" onclick="aplicarDuracao(60)"
+                                class="btn-duracao py-2 rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 font-['Lexend'] text-xs font-bold hover:border-[#8b0000] hover:text-[#8b0000] transition-all">
+                            1h • R$ {{ configs.valor_1h }}
+                        </button>
+                        <button type="button" data-duracao="90" onclick="aplicarDuracao(90)"
+                                class="btn-duracao py-2 rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 font-['Lexend'] text-xs font-bold hover:border-[#8b0000] hover:text-[#8b0000] transition-all">
+                            1h30 • R$ {{ configs.valor_1h30 }}
+                        </button>
+                        <button type="button" data-duracao="120" onclick="aplicarDuracao(120)"
+                                class="btn-duracao py-2 rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 font-['Lexend'] text-xs font-bold hover:border-[#8b0000] hover:text-[#8b0000] transition-all">
+                            2h • R$ {{ configs.valor_2h }}
+                        </button>
+                    </div>
+                </div>
+
+                <div id="status-disponibilidade" class="hidden rounded-xl px-3 py-2.5 font-['Lexend'] text-xs font-semibold flex items-center gap-2"></div>
             </div>
         </div>
 
+        {# BLOCO 3: PAGAMENTO #}
         <div class="bg-white rounded-xl p-5 shadow-sm border border-zinc-200">
             <h2 class="font-['Lexend'] text-base font-bold text-[#8b0000] mb-4 flex items-center gap-2">
                 <span class="material-symbols-outlined text-[20px]">payments</span> Pagamento
@@ -81,35 +139,109 @@
                         <input type="text" name="valor" id="valor_cobrado" required class="w-full border border-zinc-300 rounded-lg pl-9 pr-3 py-3 font-['Lexend'] text-lg font-bold text-[#8b0000] focus:border-[#8b0000] focus:outline-none"/>
                     </div>
                 </div>
-                
+
                 <div class="flex flex-col gap-1">
                     <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Forma de Pagamento</label>
-                    <select name="forma_pagamento" required class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none">
+                    <select name="forma_pagamento" id="forma_pagamento" required onchange="alternarPagamentoMisto()" class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none bg-white">
                         <option value="pix">PIX</option>
                         <option value="cartao_credito">Cartão de Crédito</option>
                         <option value="cartao_debito">Cartão de Débito</option>
                         <option value="dinheiro">Dinheiro</option>
+                        <option value="misto">Misto / Várias formas (dividido)</option>
                     </select>
+                </div>
+
+                {# Painel de Pagamento Misto / Dividido #}
+                <div id="painel-misto" class="hidden flex flex-col gap-3 p-3.5 bg-zinc-50 rounded-xl border border-zinc-200">
+                    <div class="flex items-center justify-between">
+                        <span class="font-['Lexend'] text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Informe o valor de cada forma</span>
+                        <span id="misto-resumo" class="font-['Lexend'] text-[11px] font-bold text-zinc-500"></span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div class="flex flex-col gap-1">
+                            <label class="font-['Lexend'] text-[10px] font-bold text-zinc-600 uppercase">PIX (R$)</label>
+                            <input type="text" inputmode="decimal" name="valor_pix" placeholder="0,00" oninput="atualizarSomaMisto()"
+                                   class="input-misto w-full bg-white border border-zinc-300 rounded-lg px-3 py-2 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none"/>
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <label class="font-['Lexend'] text-[10px] font-bold text-zinc-600 uppercase">Dinheiro (R$)</label>
+                            <input type="text" inputmode="decimal" name="valor_dinheiro" placeholder="0,00" oninput="atualizarSomaMisto()"
+                                   class="input-misto w-full bg-white border border-zinc-300 rounded-lg px-3 py-2 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none"/>
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <label class="font-['Lexend'] text-[10px] font-bold text-zinc-600 uppercase">Cartão Débito (R$)</label>
+                            <input type="text" inputmode="decimal" name="valor_cartao_debito" placeholder="0,00" oninput="atualizarSomaMisto()"
+                                   class="input-misto w-full bg-white border border-zinc-300 rounded-lg px-3 py-2 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none"/>
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <label class="font-['Lexend'] text-[10px] font-bold text-zinc-600 uppercase">Cartão Crédito (R$)</label>
+                            <input type="text" inputmode="decimal" name="valor_cartao_credito" placeholder="0,00" oninput="atualizarSomaMisto()"
+                                   class="input-misto w-full bg-white border border-zinc-300 rounded-lg px-3 py-2 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none"/>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="flex flex-col gap-1">
                     <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Status do Pagamento</label>
-                    <select name="status_pagamento" required class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none">
+                    <select name="status_pagamento" id="status_pagamento" required onchange="atualizarSomaMisto()" class="w-full border border-zinc-300 rounded-lg px-3 py-3 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none bg-white">
                         <option value="pago">Pago Agora</option>
                         <option value="pendente">Pendente (Pagar depois)</option>
                     </select>
                 </div>
+
+                <div class="flex flex-col gap-1">
+                    <label class="font-['Lexend'] text-[10px] font-bold text-zinc-700 uppercase tracking-widest">Observações (opcional)</label>
+                    <textarea name="observacoes" rows="2" placeholder="Ex: Bola emprestada, grupo do Marcos, desconto combinado..."
+                              class="w-full border border-zinc-300 rounded-lg px-3 py-2.5 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none resize-none"></textarea>
+                </div>
             </div>
         </div>
 
-        <button type="submit" class="w-full bg-[#8b0000] text-white py-4 mb-10 rounded-xl font-['Lexend'] font-bold text-sm hover:bg-red-800 transition-colors shadow-sm">
+        <button type="submit" id="btn-confirmar-reserva" class="w-full bg-[#8b0000] text-white py-4 mb-10 rounded-xl font-['Lexend'] font-bold text-sm hover:bg-red-800 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
             CONFIRMAR RESERVA
         </button>
     </form>
 </div>
+{% endblock %}
 
+{% block extra_scripts %}
 <script>
-    // 1. LÓGICA DA BUSCA DE CLIENTES (RESTAURADA)
+    // 1. MODO CLIENTE (EXISTENTE vs. NOVO CLIENTE NA MESMA TELA)
+    const modoInput = document.getElementById('modo_cliente');
+    const painelExistente = document.getElementById('painel-cliente-existente');
+    const painelNovo = document.getElementById('painel-cliente-novo');
+    const tabExistente = document.getElementById('tab-cliente-existente');
+    const tabNovo = document.getElementById('tab-cliente-novo');
+    const inputNovoNome = document.getElementById('novo_nome');
+    const inputNovoTel = document.getElementById('novo_telefone');
+
+    function alternarModoCliente(modo) {
+        if (!painelExistente || !painelNovo) return;
+        modoInput.value = modo;
+        if (modo === 'novo') {
+            painelExistente.classList.add('hidden');
+            painelNovo.classList.remove('hidden');
+            tabNovo.classList.add('bg-white', 'text-[#8b0000]', 'shadow-xs');
+            tabNovo.classList.remove('text-zinc-500');
+            tabExistente.classList.remove('bg-white', 'text-[#8b0000]', 'shadow-xs');
+            tabExistente.classList.add('text-zinc-500');
+            inputNovoNome.required = true;
+            inputNovoTel.required = true;
+            if (inputBusca) inputBusca.setCustomValidity('');
+            inputNovoNome.focus();
+        } else {
+            painelNovo.classList.add('hidden');
+            painelExistente.classList.remove('hidden');
+            tabExistente.classList.add('bg-white', 'text-[#8b0000]', 'shadow-xs');
+            tabExistente.classList.remove('text-zinc-500');
+            tabNovo.classList.remove('bg-white', 'text-[#8b0000]', 'shadow-xs');
+            tabNovo.classList.add('text-zinc-500');
+            inputNovoNome.required = false;
+            inputNovoTel.required = false;
+        }
+    }
+
+    // 2. BUSCA DE CLIENTES
     const inputBusca = document.getElementById('busca_cliente');
     const listaClientes = document.getElementById('lista_clientes');
     const inputHiddenId = document.getElementById('cliente_id_input');
@@ -119,78 +251,121 @@
         let timeout = null;
         inputBusca.addEventListener('input', function() {
             clearTimeout(timeout);
+            inputHiddenId.value = '';
             const q = this.value.trim();
-            
+
             if (q.length < 2) {
                 listaClientes.classList.add('hidden');
                 return;
             }
 
             timeout = setTimeout(() => {
-                fetch(`/clientes/buscar?q=${q}`)
+                fetch(`/clientes/buscar?q=${encodeURIComponent(q)}`)
                     .then(response => response.json())
                     .then(data => {
                         listaClientes.innerHTML = '';
                         if (data.length === 0) {
-                            listaClientes.innerHTML = '<li class="p-3 text-sm text-zinc-500 font-[\'Lexend\']">Nenhum cliente encontrado.</li>';
+                            const li = document.createElement('li');
+                            li.className = 'p-3 text-xs text-zinc-600 font-[\'Lexend\'] flex items-center justify-between gap-2';
+                            li.innerHTML = '<span>Nenhum cliente encontrado.</span> <button type="button" class="text-[#8b0000] font-bold underline">Cadastrar agora</button>';
+                            li.querySelector('button').onclick = () => {
+                                listaClientes.classList.add('hidden');
+                                alternarModoCliente('novo');
+                                inputNovoNome.value = q;
+                            };
+                            listaClientes.appendChild(li);
                         } else {
                             data.forEach(c => {
                                 const li = document.createElement('li');
                                 li.className = 'p-3 hover:bg-zinc-50 cursor-pointer border-b border-zinc-100 last:border-0 font-[\'Lexend\'] text-sm flex justify-between items-center';
-                                li.innerHTML = `<span class="font-semibold text-zinc-800">${c.nome}</span> <span class="text-xs text-zinc-500">${c.telefone}</span>`;
+                                li.innerHTML = `<span class="font-semibold text-zinc-800"></span> <span class="text-xs text-zinc-500"></span>`;
+                                li.children[0].textContent = c.nome;
+                                li.children[1].textContent = c.telefone;
                                 li.onclick = () => {
                                     inputBusca.value = c.nome;
                                     inputHiddenId.value = c.id;
                                     listaClientes.classList.add('hidden');
-                                    msgSelecionado.innerHTML = `<span class="text-green-600 font-semibold flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">check_circle</span> Cliente selecionado: ${c.nome}</span>`;
+                                    msgSelecionado.innerHTML = '';
+                                    const badge = document.createElement('span');
+                                    badge.className = 'text-green-600 font-semibold flex items-center gap-1';
+                                    badge.innerHTML = '<span class="material-symbols-outlined text-[14px]">check_circle</span> ';
+                                    badge.appendChild(document.createTextNode(`Cliente selecionado: ${c.nome}`));
+                                    msgSelecionado.appendChild(badge);
                                     msgSelecionado.classList.remove('text-zinc-400');
-                                    
-                                    // Remove o aviso de campo inválido se tiver
-                                    inputBusca.setCustomValidity(''); 
+                                    inputBusca.setCustomValidity('');
                                 };
                                 listaClientes.appendChild(li);
                             });
                         }
                         listaClientes.classList.remove('hidden');
                     });
-            }, 300);
+            }, 250);
         });
 
-        // Trava para o funcionário não enviar o form sem selecionar na lista
-        inputBusca.addEventListener('change', () => {
-            if (!inputHiddenId.value) {
-                inputBusca.setCustomValidity('Por favor, selecione um cliente da lista.');
+        document.getElementById('form-nova-reserva').addEventListener('submit', function(e) {
+            if (modoInput.value === 'existente' && !inputHiddenId.value) {
+                e.preventDefault();
+                inputBusca.setCustomValidity('Selecione um cliente da lista ou clique em "+ Novo cliente".');
+                inputBusca.reportValidity();
             }
         });
 
-        // Esconder lista ao clicar fora
         document.addEventListener('click', function(e) {
-            if (e.target !== inputBusca && e.target !== listaClientes) {
+            if (e.target !== inputBusca && !listaClientes.contains(e.target)) {
                 listaClientes.classList.add('hidden');
             }
         });
     }
 
-    // 2. LÓGICA DE ESCADINHA PARA CÁLCULO DE VALOR (MANTIDA)
+    // 3. BOTÕES RÁPIDOS DE DURAÇÃO + VALOR + DISPONIBILIDADE AO VIVO
+    const inputData = document.getElementById('data_reserva');
+    const inputInicio = document.getElementById('hora_inicio');
+    const inputFim = document.getElementById('hora_fim');
+    const boxStatus = document.getElementById('status-disponibilidade');
+    const btnConfirmar = document.getElementById('btn-confirmar-reserva');
+
+    function marcarBotaoDuracao(minutos) {
+        document.querySelectorAll('.btn-duracao').forEach(btn => {
+            const ativo = parseInt(btn.getAttribute('data-duracao'), 10) === minutos;
+            btn.classList.toggle('bg-[#8b0000]', ativo);
+            btn.classList.toggle('text-white', ativo);
+            btn.classList.toggle('border-[#8b0000]', ativo);
+            btn.classList.toggle('bg-zinc-50', !ativo);
+            btn.classList.toggle('text-zinc-700', !ativo);
+            btn.classList.toggle('border-zinc-200', !ativo);
+        });
+    }
+
+    function aplicarDuracao(minutos) {
+        if (!inputInicio.value) {
+            inputInicio.value = '18:00';
+        }
+        const [h, m] = inputInicio.value.split(':').map(Number);
+        const total = (h * 60 + m + minutos) % (24 * 60);
+        const hh = String(Math.floor(total / 60)).padStart(2, '0');
+        const mm = String(total % 60).padStart(2, '0');
+        inputFim.value = `${hh}:${mm}`;
+        aoAlterarHorario();
+    }
+
     function calcularValorInteligente() {
-        const inicio = document.getElementById('hora_inicio').value;
-        const fim = document.getElementById('hora_fim').value;
-        
+        const inicio = inputInicio.value;
+        const fim = inputFim.value;
         if (!inicio || !fim) return;
 
         const [h1, m1] = inicio.split(':').map(Number);
         const [h2, m2] = fim.split(':').map(Number);
 
         let minutos = (h2 * 60 + m2) - (h1 * 60 + m1);
-        
-        if (minutos < 0) minutos += 24 * 60;
+        if (minutos <= 0) minutos += 24 * 60;
 
-        const val1h = parseFloat("{{ configs.valor_1h }}");
-        const val1h30 = parseFloat("{{ configs.valor_1h30 }}");
-        const val2h = parseFloat("{{ configs.valor_2h }}");
+        marcarBotaoDuracao(minutos);
+
+        const val1h = parseFloat("{{ configs.valor_1h }}".replace(',', '.')) || 150;
+        const val1h30 = parseFloat("{{ configs.valor_1h30 }}".replace(',', '.')) || 200;
+        const val2h = parseFloat("{{ configs.valor_2h }}".replace(',', '.')) || 250;
 
         let valorCalculado = 0;
-
         if (minutos <= 60) {
             valorCalculado = val1h;
         } else if (minutos <= 90) {
@@ -199,16 +374,111 @@
             valorCalculado = val2h;
         } else {
             const tempoExtra = minutos - 120;
-            const valorExtra = (tempoExtra / 60) * val1h;
-            valorCalculado = val2h + valorExtra;
+            valorCalculado = val2h + (tempoExtra / 60) * val1h;
         }
 
         document.getElementById('valor_cobrado').value = valorCalculado.toFixed(2).replace('.', ',');
+        atualizarSomaMisto();
     }
 
+    function parseValorBR(txt) {
+        const limpo = (txt || '').trim().replace(/\s+/g, '');
+        if (!limpo) return 0;
+        const norm = (limpo.includes(',') && limpo.includes('.'))
+            ? limpo.replace(/\./g, '').replace(',', '.')
+            : limpo.replace(',', '.');
+        const v = parseFloat(norm);
+        return isNaN(v) || v < 0 ? 0 : v;
+    }
+
+    function alternarPagamentoMisto() {
+        const forma = document.getElementById('forma_pagamento').value;
+        const painel = document.getElementById('painel-misto');
+        if (forma === 'misto') {
+            painel.classList.remove('hidden');
+            atualizarSomaMisto();
+        } else {
+            painel.classList.add('hidden');
+        }
+    }
+
+    function atualizarSomaMisto() {
+        const forma = document.getElementById('forma_pagamento').value;
+        if (forma !== 'misto') return;
+        const totalEsperado = parseValorBR(document.getElementById('valor_cobrado').value);
+        let soma = 0;
+        document.querySelectorAll('.input-misto').forEach(el => { soma += parseValorBR(el.value); });
+        const diff = Math.round((totalEsperado - soma) * 100) / 100;
+        const resumo = document.getElementById('misto-resumo');
+        if (Math.abs(diff) <= 0.01 && totalEsperado > 0) {
+            resumo.textContent = `Soma R$ ${soma.toFixed(2).replace('.', ',')} ✓`;
+            resumo.className = "font-['Lexend'] text-[11px] font-bold text-green-700";
+        } else if (diff > 0) {
+            resumo.textContent = `Falta R$ ${diff.toFixed(2).replace('.', ',')}`;
+            resumo.className = "font-['Lexend'] text-[11px] font-bold text-amber-700";
+        } else {
+            resumo.textContent = `Passou R$ ${Math.abs(diff).toFixed(2).replace('.', ',')}`;
+            resumo.className = "font-['Lexend'] text-[11px] font-bold text-red-600";
+        }
+    }
+
+    document.getElementById('valor_cobrado').addEventListener('input', atualizarSomaMisto);
+
+    let checkTimeout = null;
+    function checarDisponibilidade() {
+        clearTimeout(checkTimeout);
+        const dataVal = inputData.value;
+        const iniVal = inputInicio.value;
+        const fimVal = inputFim.value;
+
+        if (!dataVal || !iniVal || !fimVal) {
+            boxStatus.classList.add('hidden');
+            btnConfirmar.disabled = false;
+            return;
+        }
+
+        checkTimeout = setTimeout(() => {
+            const params = new URLSearchParams({ data: dataVal, inicio: iniVal, fim: fimVal });
+            fetch(`/agenda/verificar-disponibilidade?${params.toString()}`)
+                .then(r => r.json())
+                .then(res => {
+                    boxStatus.classList.remove('hidden', 'bg-green-50', 'text-green-700', 'border-green-200', 'bg-red-50', 'text-red-700', 'border-red-200', 'border');
+                    boxStatus.classList.add('border');
+                    if (res.disponivel) {
+                        boxStatus.classList.add('bg-green-50', 'text-green-700', 'border-green-200');
+                        boxStatus.innerHTML = '<span class="material-symbols-outlined text-base">check_circle</span> Horário disponível para reserva!';
+                        btnConfirmar.disabled = false;
+                    } else {
+                        boxStatus.classList.add('bg-red-50', 'text-red-700', 'border-red-200');
+                        boxStatus.innerHTML = '<span class="material-symbols-outlined text-base">block</span> ';
+                        boxStatus.appendChild(document.createTextNode(res.motivo || 'Horário indisponível.'));
+                        btnConfirmar.disabled = true;
+                    }
+                })
+                .catch(() => {
+                    btnConfirmar.disabled = false;
+                });
+        }, 250);
+    }
+
+    function aoAlterarHorario() {
+        calcularValorInteligente();
+        checarDisponibilidade();
+    }
+
+    inputData.addEventListener('change', checarDisponibilidade);
+    inputInicio.addEventListener('change', () => {
+        if (inputInicio.value && !inputFim.value) {
+            aplicarDuracao(60);
+            return;
+        }
+        aoAlterarHorario();
+    });
+    inputFim.addEventListener('change', aoAlterarHorario);
+
     window.addEventListener('DOMContentLoaded', () => {
-        if (document.getElementById('hora_inicio').value && document.getElementById('hora_fim').value) {
-            calcularValorInteligente();
+        if (inputInicio.value && inputFim.value) {
+            aoAlterarHorario();
         }
     });
 </script>

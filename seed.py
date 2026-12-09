@@ -25,7 +25,6 @@ def seed():
             db.session.add(func)
             print("✅ Usuário funcionário criado.")
 
-        # Criação do usuário Admin adicional (solicitado)
         if not Usuario.query.filter_by(email='admin@palhete.com').first():
             admin = Usuario(nome='Gerente Palhete', email='admin@palhete.com', perfil='gerente')
             admin.set_senha('123456')
@@ -34,9 +33,9 @@ def seed():
 
         # Planos mensalistas
         planos = [
-            ('1h',   60,  600.0),
-            ('1h30', 90,  700.0),
-            ('2h',   120, 800.0),
+            ('1h', 60, 600.0),
+            ('1h30', 90, 700.0),
+            ('2h', 120, 800.0),
         ]
         for nome, duracao, valor in planos:
             if not PlanoMensalista.query.filter_by(nome=nome).first():
@@ -45,9 +44,17 @@ def seed():
 
         # Configurações padrão
         configs = {
-            'hora_abertura': '8',
+            'semana_abertura': '18:00',
+            'semana_fechamento': '23:59',
+            'fds_abertura': '16:00',
+            'fds_fechamento': '18:00',
+            'hora_abertura': '18',
             'hora_fechamento': '23',
-            'valor_avulso_hora': '150.0',
+            'google_calendar_id': 'RESERVAS ARENA',
+            'valor_avulso_hora': '150.00',
+            'valor_avulso_1h': '150.00',
+            'valor_avulso_1h30': '200.00',
+            'valor_avulso_2h': '250.00',
         }
         for chave, valor in configs.items():
             if not Configuracao.query.filter_by(chave=chave).first():

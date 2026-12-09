@@ -1,102 +1,162 @@
+from datetime import date, datetime, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, flash
-from flask_login import login_required
+from flask_login import login_required, current_user
 from app.models import db, ContratoMensalista, Cliente, Pagamento, PlanoMensalista, Reserva
-from datetime import datetime, timedelta
+from app.services.disponibilidade import verificar_conflito_horario
+from app.services.google_calendar import criar_evento, remover_evento_por_reserva, invalidar_cache_dia
+from app.services.google_sheets import sincronizar_mensalista_mes
+from app.services.pagamentos import extrair_pagamento_misto, aplicar_itens_pagamento
 
 mensalistas_bp = Blueprint('mensalistas', __name__, url_prefix='/mensalistas')
+
+
+DIAS_SEMANA_NOMES = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
+
 
 @mensalistas_bp.route('/')
 @login_required
 def index():
     filtro = request.args.get('filtro', 'todos')
+    busca = request.args.get('q', '').strip()
     hoje = datetime.now()
     mes, ano = hoje.month, hoje.year
 
     contratos = ContratoMensalista.query.filter(
-        ContratoMensalista.cliente_id.isnot(None), 
-        ContratoMensalista.status == 'ativo'
+        ContratoMensalista.cliente_id.isnot(None),
+        ContratoMensalista.status == 'ativo',
     ).all()
 
     resultado = []
     for c in contratos:
         pagamento = c.mensalidade_mes(mes, ano)
         status_pgto = 'pago' if pagamento and pagamento.status == 'pago' else 'pendente'
-        
-        if filtro == 'ativos' and status_pgto != 'pago': continue
-        if filtro == 'pendentes' and status_pgto != 'pendente': continue
-            
-        resultado.append({'contrato': c, 'status_pgto': status_pgto})
 
-    return render_template('mensalistas/index.html', resultado=resultado, filtro=filtro, mes=mes, ano=ano)
+        if filtro == 'ativos' and status_pgto != 'pago':
+            continue
+        if filtro == 'pendentes' and status_pgto != 'pendente':
+            continue
+
+        if busca:
+            nome_cli = (c.cliente.nome if c.cliente else '').lower()
+            tel_cli = (c.cliente.telefone if c.cliente else '').lower()
+            if busca.lower() not in nome_cli and busca.lower() not in tel_cli:
+                continue
+
+        dia_nome = DIAS_SEMANA_NOMES[c.dia_semana] if 0 <= c.dia_semana <= 6 else ''
+        resultado.append({
+            'contrato': c,
+            'status_pgto': status_pgto,
+            'dia_nome': dia_nome,
+            'doc_contrato': c.documentos[0] if c.documentos else None,
+        })
+
+    return render_template('mensalistas/index.html', resultado=resultado, filtro=filtro, busca=busca, mes=mes, ano=ano)
 
 
-# --- NOVA ROTA: O MOTOR DO TEMPO (CRIAR MENSALISTA) ---
 @mensalistas_bp.route('/novo', methods=['GET', 'POST'])
 @login_required
 def novo():
     if request.method == 'POST':
-        # 1. Puxa todos os dados preenchidos na tela
-        cliente_id = request.form.get('cliente_id')
-        plano_id = request.form.get('plano_id')
-        dia_semana_escolhido = int(request.form.get('dia_semana'))
-        hora_inicio_str = request.form.get('hora_inicio')
-        data_inicio_str = request.form.get('data_inicio')
-        data_fim_str = request.form.get('data_fim')
+        cliente_id_str = request.form.get('cliente_id', '').strip()
+        plano_id_str = request.form.get('plano_id', '').strip()
+        frequencia = request.form.get('frequencia', 'mensalista').strip()
+        dia_semana_str = request.form.get('dia_semana', '').strip()
+        hora_inicio_str = request.form.get('hora_inicio', '').strip()
+        data_inicio_str = request.form.get('data_inicio', '').strip()
+        data_fim_str = request.form.get('data_fim', '').strip()
 
-        # 2. Busca o plano para saber quantos minutos dura a quadra
-        plano = PlanoMensalista.query.get(plano_id)
-        
-        # Converte as horas e calcula a hora exata do fim
-        h, m = map(int, hora_inicio_str.split(':'))
-        inicio_dt = datetime.combine(datetime.today(), datetime.min.time()).replace(hour=h, minute=m)
+        if frequencia not in ('mensalista', 'quinzenalista'):
+            frequencia = 'mensalista'
+
+        try:
+            cliente_id = int(cliente_id_str)
+            plano_id = int(plano_id_str)
+            dia_semana_escolhido = int(dia_semana_str)
+            h, m = map(int, hora_inicio_str.split(':'))
+            data_inicio = datetime.strptime(data_inicio_str, '%Y-%m-%d').date()
+            data_final = datetime.strptime(data_fim_str, '%Y-%m-%d').date()
+        except (ValueError, TypeError):
+            flash('Preencha todos os campos corretamente.', 'error')
+            return redirect(url_for('mensalistas.novo'))
+
+        if data_final < data_inicio:
+            flash('A data final deve ser igual ou posterior à data inicial.', 'error')
+            return redirect(url_for('mensalistas.novo'))
+
+        cliente = db.session.get(Cliente, cliente_id)
+        plano = db.session.get(PlanoMensalista, plano_id)
+        if not cliente or not plano:
+            flash('Cliente ou plano não encontrado.', 'error')
+            return redirect(url_for('mensalistas.novo'))
+
+        inicio_dt = datetime.combine(date.today(), datetime.min.time()).replace(hour=h, minute=m)
         fim_dt = inicio_dt + timedelta(minutes=plano.duracao_minutos)
-        
         hora_inicio_time = inicio_dt.time()
         hora_fim_time = fim_dt.time()
 
-        # 3. Cria o "Contrato Guarda-Chuva" no banco de dados
         novo_contrato = ContratoMensalista(
-            cliente_id=cliente_id,
-            plano_id=plano_id,
+            cliente_id=cliente.id,
+            plano_id=plano.id,
+            frequencia=frequencia,
             dia_semana=dia_semana_escolhido,
             hora_inicio=hora_inicio_time,
             hora_fim=hora_fim_time,
-            status='ativo'
+            data_inicio=data_inicio,
+            data_fim=data_final,
+            status='ativo',
         )
+        cliente.tipo = frequencia
         db.session.add(novo_contrato)
-        db.session.flush() # Salva temporariamente para gerar o ID do contrato
 
-        # 4. Transforma as datas de texto para 'Datas do Python'
-        data_atual = datetime.strptime(data_inicio_str, '%Y-%m-%d').date()
-        data_final = datetime.strptime(data_fim_str, '%Y-%m-%d').date()
-
-        # Inteligência: Se a 'Data Início' escolhida não cair no 'Dia da Semana Fixo', 
-        # o Python pula os dias automaticamente até achar o dia certo para começar.
+        data_atual = data_inicio
         while data_atual.weekday() != dia_semana_escolhido:
             data_atual += timedelta(days=1)
 
-        # 5. O LOOP: Viaja no tempo criando uma reserva a cada 7 dias até o fim do ano (data_final)
-        while data_atual <= data_final:
-            nova_reserva = Reserva(
-                cliente_id=cliente_id,
-                data=data_atual,
-                hora_inicio=hora_inicio_time,
-                hora_fim=hora_fim_time,
-                tipo='mensalista',
-                status='confirmada'
-            )
-            db.session.add(nova_reserva)
-            
-            # A Mágica: Pula 7 dias exatos para a frente!
-            data_atual += timedelta(days=7)
+        pulo = 14 if frequencia == 'quinzenalista' else 7
+        reservas_criadas = []
+        datas_conflito = []
 
-        # 6. Grava todas as dezenas de reservas na agenda de uma vez só
+        while data_atual <= data_final:
+            conflito = verificar_conflito_horario(
+                data_atual, hora_inicio_time, hora_fim_time, consultar_google=True
+            )
+            if conflito['conflito']:
+                datas_conflito.append(data_atual.strftime('%d/%m'))
+            else:
+                nova_reserva = Reserva(
+                    cliente_id=cliente.id,
+                    data=data_atual,
+                    hora_inicio=hora_inicio_time,
+                    hora_fim=hora_fim_time,
+                    tipo=frequencia,
+                    status='confirmada',
+                )
+                db.session.add(nova_reserva)
+                reservas_criadas.append(nova_reserva)
+
+            data_atual += timedelta(days=pulo)
+
         db.session.commit()
-        flash('Contrato gerado e reservas distribuídas na agenda com sucesso!', 'success')
+
+        for r in reservas_criadas:
+            try:
+                criar_evento(r, cliente.nome)
+            except Exception as e:
+                print(f"Erro ao sincronizar reserva mensalista com Google Agenda: {e}")
+
+        sincronizar_mensalista_mes(novo_contrato, usuario_nome=current_user.nome)
+
+        if datas_conflito:
+            resumo = ', '.join(datas_conflito[:5])
+            flash(
+                f'Contrato gerado com {len(reservas_criadas)} reserva(s). Datas ocupadas ignoradas: {resumo}.',
+                'info',
+            )
+        else:
+            flash('Contrato gerado e reservas distribuídas na agenda com sucesso!', 'success')
         return redirect(url_for('mensalistas.index'))
 
-    # Se for apenas para carregar a tela (GET)
-    clientes = Cliente.query.all()
+    clientes = Cliente.query.order_by(Cliente.nome.asc()).all()
     planos = PlanoMensalista.query.all()
     return render_template('mensalistas/novo.html', clientes=clientes, planos=planos)
 
@@ -104,39 +164,150 @@ def novo():
 @mensalistas_bp.route('/cobrar/<int:contrato_id>', methods=['POST'])
 @login_required
 def cobrar(contrato_id):
-    contrato = ContratoMensalista.query.get_or_404(contrato_id)
+    contrato = db.get_or_404(ContratoMensalista, contrato_id)
     hoje = datetime.now()
-    pagamento = Pagamento(cliente_id=contrato.cliente_id, contrato_id=contrato.id, tipo='mensalidade',
-                          valor=contrato.plano.valor_mensal, forma='pix', status='pago',
-                          mes_referencia=f"{hoje.year}-{hoje.month:02d}")
-    db.session.add(pagamento)
-    db.session.commit()
-    flash(f'Pagamento de {contrato.cliente.nome} registrado!', 'success')
+    mes_ref = f"{hoje.year}-{hoje.month:02d}"
+
+    ja_pago = Pagamento.query.filter_by(
+        contrato_id=contrato.id,
+        tipo='mensalidade',
+        mes_referencia=mes_ref,
+        status='pago',
+    ).first()
+
+    if ja_pago:
+        flash(f'A mensalidade de {contrato.cliente.nome} ({mes_ref}) já está paga.', 'info')
+    else:
+        forma_sel = request.form.get('forma', 'pix').strip()
+        forma_final, itens_pgto, erro_pgto = extrair_pagamento_misto(
+            request.form, forma_sel, contrato.plano.valor_mensal, exigir_soma_exata=True
+        )
+        if erro_pgto:
+            flash(erro_pgto, 'error')
+            next_url = request.form.get('next', '').strip()
+            if next_url.startswith('/') and not next_url.startswith('//'):
+                return redirect(next_url)
+            return redirect(url_for('mensalistas.index'))
+
+        pagamento = Pagamento(
+            cliente_id=contrato.cliente_id,
+            contrato_id=contrato.id,
+            tipo='mensalidade',
+            valor=contrato.plano.valor_mensal,
+            forma=forma_final,
+            status='pago',
+            mes_referencia=mes_ref,
+        )
+        db.session.add(pagamento)
+        db.session.flush()
+        aplicar_itens_pagamento(pagamento, forma_final, itens_pgto)
+        db.session.commit()
+        sincronizar_mensalista_mes(
+            contrato, hoje.month, hoje.year, pagamento=pagamento, usuario_nome=current_user.nome
+        )
+        flash(f'Pagamento de {contrato.cliente.nome} registrado!', 'success')
+
+    next_url = request.form.get('next', '').strip()
+    if next_url.startswith('/') and not next_url.startswith('//'):
+        return redirect(next_url)
     return redirect(url_for('mensalistas.index'))
 
-# --- ROTAS DE MANUTENÇÃO ---
 
 @mensalistas_bp.route('/<int:contrato_id>/editar', methods=['GET', 'POST'])
 @login_required
 def editar(contrato_id):
-    contrato = ContratoMensalista.query.get_or_404(contrato_id)
+    contrato = db.get_or_404(ContratoMensalista, contrato_id)
     planos = PlanoMensalista.query.all()
 
     if request.method == 'POST':
-        contrato.plano_id = request.form.get('plano_id')
-        contrato.frequencia = request.form.get('frequencia')
-        contrato.dia_semana = request.form.get('dia_semana')
-        hora_inicio_str = request.form.get('hora_inicio')
-        hora_fim_str = request.form.get('hora_fim')
+        try:
+            novo_plano_id = int(request.form.get('plano_id'))
+            nova_frequencia = request.form.get('frequencia', contrato.frequencia).strip()
+            novo_dia_semana = int(request.form.get('dia_semana'))
+            hora_inicio_str = request.form.get('hora_inicio', '').strip()
+            hora_fim_str = request.form.get('hora_fim', '').strip()
+            nova_hora_inicio = datetime.strptime(hora_inicio_str, '%H:%M').time()
+            nova_hora_fim = datetime.strptime(hora_fim_str, '%H:%M').time()
+        except (ValueError, TypeError):
+            flash('Dados inválidos ao atualizar contrato.', 'error')
+            return redirect(url_for('mensalistas.editar', contrato_id=contrato_id))
 
-        if hora_inicio_str and hora_fim_str:
-            contrato.hora_inicio = datetime.strptime(hora_inicio_str, '%H:%M').time()
-            contrato.hora_fim = datetime.strptime(hora_fim_str, '%H:%M').time()
+        if nova_frequencia not in ('mensalista', 'quinzenalista'):
+            nova_frequencia = 'mensalista'
+
+        dia_antigo = contrato.dia_semana
+        ini_antigo = contrato.hora_inicio
+        fim_antigo = contrato.hora_fim
+        freq_antiga = contrato.frequencia
+
+        contrato.plano_id = novo_plano_id
+        contrato.frequencia = nova_frequencia
+        contrato.dia_semana = novo_dia_semana
+        contrato.hora_inicio = nova_hora_inicio
+        contrato.hora_fim = nova_hora_fim
+        if contrato.cliente:
+            contrato.cliente.tipo = nova_frequencia
+
+        # Atualiza reservas futuras ainda confirmadas que pertenciam ao padrão anterior
+        hoje = date.today()
+        reservas_futuras = Reserva.query.filter(
+            Reserva.cliente_id == contrato.cliente_id,
+            Reserva.data >= hoje,
+            Reserva.status == 'confirmada',
+            Reserva.tipo.in_(['mensalista', 'quinzenalista']),
+            Reserva.hora_inicio == ini_antigo,
+            Reserva.hora_fim == fim_antigo,
+        ).all()
+
+        mudou_horario = (
+            dia_antigo != novo_dia_semana
+            or ini_antigo != nova_hora_inicio
+            or fim_antigo != nova_hora_fim
+            or freq_antiga != nova_frequencia
+        )
+
+        nome_cli = contrato.cliente.nome if contrato.cliente else ''
+        conflitos_atualizacao = 0
+
+        if mudou_horario and reservas_futuras:
+            delta_dias = novo_dia_semana - dia_antigo
+            for r in reservas_futuras:
+                nova_data = r.data + timedelta(days=delta_dias)
+                if nova_data < hoje:
+                    nova_data += timedelta(days=7)
+
+                conflito = verificar_conflito_horario(
+                    nova_data,
+                    nova_hora_inicio,
+                    nova_hora_fim,
+                    ignorar_reserva_id=r.id,
+                    consultar_google=False,
+                )
+                if conflito['conflito']:
+                    conflitos_atualizacao += 1
+                    continue
+
+                remover_evento_por_reserva(r, nome_cli)
+                invalidar_cache_dia(r.data)
+
+                r.data = nova_data
+                r.hora_inicio = nova_hora_inicio
+                r.hora_fim = nova_hora_fim
+                r.tipo = nova_frequencia
+
+                criar_evento(r, nome_cli)
+                invalidar_cache_dia(nova_data)
 
         db.session.commit()
-        flash('Contrato atualizado com sucesso!', 'success')
-        # Volta para a ficha do cliente usando a nossa rota blindada
-        return redirect(f"/clientes/{contrato.cliente_id}")
+        sincronizar_mensalista_mes(contrato, usuario_nome=current_user.nome)
+        if conflitos_atualizacao:
+            flash(
+                f'Contrato atualizado! {conflitos_atualizacao} reserva(s) futura(s) mantiveram o horário antigo por conflito.',
+                'info',
+            )
+        else:
+            flash('Contrato e reservas futuras atualizados com sucesso!', 'success')
+        return redirect(url_for('clientes.ficha', cliente_id=contrato.cliente_id))
 
     return render_template('mensalistas/editar.html', contrato=contrato, planos=planos)
 
@@ -144,9 +315,30 @@ def editar(contrato_id):
 @mensalistas_bp.route('/<int:contrato_id>/cancelar', methods=['POST'])
 @login_required
 def cancelar(contrato_id):
-    contrato = ContratoMensalista.query.get_or_404(contrato_id)
-    # Regra de Ouro: Nunca deletar. Apenas mudar o status para liberar a agenda!
-    contrato.status = 'cancelado' 
+    contrato = db.get_or_404(ContratoMensalista, contrato_id)
+    contrato.status = 'cancelado'
+
+    # Cancela reservas futuras ainda confirmadas deste contrato para liberar a agenda
+    hoje = date.today()
+    reservas_futuras = Reserva.query.filter(
+        Reserva.cliente_id == contrato.cliente_id,
+        Reserva.data >= hoje,
+        Reserva.status == 'confirmada',
+        Reserva.tipo.in_(['mensalista', 'quinzenalista']),
+        Reserva.hora_inicio == contrato.hora_inicio,
+        Reserva.hora_fim == contrato.hora_fim,
+    ).all()
+
+    nome_cli = contrato.cliente.nome if contrato.cliente else ''
+    for r in reservas_futuras:
+        r.status = 'cancelada'
+        remover_evento_por_reserva(r, nome_cli)
+        invalidar_cache_dia(r.data)
+
     db.session.commit()
-    flash('Plano cancelado com sucesso. A quadra foi liberada.', 'success')
-    return redirect(f"/clientes/{contrato.cliente_id}")
+    sincronizar_mensalista_mes(contrato, usuario_nome=current_user.nome)
+    flash(
+        f'Plano cancelado e {len(reservas_futuras)} reserva(s) futura(s) liberada(s) na agenda.',
+        'success',
+    )
+    return redirect(url_for('clientes.ficha', cliente_id=contrato.cliente_id))

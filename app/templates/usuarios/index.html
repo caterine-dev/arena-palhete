@@ -32,6 +32,7 @@
             
             {% if u.id != current_user.id %}
             <form action="{{ url_for('usuarios.toggle_status', usuario_id=u.id) }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="p-2 rounded-lg transition-colors {% if u.ativo %}text-red-500 hover:bg-red-50 border border-red-100{% else %}text-green-600 hover:bg-green-50 border border-green-200{% endif %}" title="{% if u.ativo %}Desativar Acesso{% else %}Ativar Acesso{% endif %}">
                     <span class="material-symbols-outlined text-xl">{% if u.ativo %}block{% else %}check_circle{% endif %}</span>
                 </button>

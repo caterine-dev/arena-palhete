@@ -2,50 +2,117 @@
 {% block title %}Mensalistas — Arena Palhete{% endblock %}
 
 {% block content %}
-<div class="py-4 px-4 flex flex-col gap-4 max-w-lg mx-auto">
-    
-    <div class="flex items-center justify-between mt-4">
+<div class="py-4 px-2 sm:px-4 flex flex-col gap-4 max-w-lg mx-auto">
+
+    <div class="flex items-center justify-between mt-2">
         <h1 class="font-['Lexend'] text-2xl font-black text-zinc-800">MENSALISTAS</h1>
-        <a href="/clientes/novo" class="bg-[#8b0000] text-white px-4 py-2 rounded-xl font-['Lexend'] text-xs font-semibold shadow-sm flex items-center gap-1">
+        <a href="{{ url_for('clientes.novo') }}" class="bg-[#8b0000] text-white px-4 py-2 rounded-xl font-['Lexend'] text-xs font-semibold shadow-sm flex items-center gap-1 hover:bg-red-800 transition-colors">
             <span class="material-symbols-outlined text-sm">add</span> NOVO
         </a>
     </div>
 
+    {# Busca rápida por nome ou telefone #}
+    <form method="GET" action="{{ url_for('mensalistas.index') }}" class="relative">
+        <input type="hidden" name="filtro" value="{{ filtro }}">
+        <span class="material-symbols-outlined text-zinc-400 text-lg absolute left-3 top-1/2 -translate-y-1/2">search</span>
+        <input type="text" name="q" value="{{ busca }}" placeholder="Buscar mensalista por nome ou telefone..."
+               class="w-full bg-white border border-zinc-200 rounded-xl pl-10 pr-9 py-2.5 font-['Lexend'] text-sm focus:border-[#8b0000] focus:outline-none shadow-xs">
+        {% if busca %}
+        <a href="{{ url_for('mensalistas.index', filtro=filtro) }}" class="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600">
+            <span class="material-symbols-outlined text-lg">close</span>
+        </a>
+        {% endif %}
+    </form>
+
     <div class="flex gap-4 border-b border-zinc-200 pb-2 overflow-x-auto">
         {% for f, label in [('todos','Todos'),('ativos','Pagos'),('pendentes','Pendentes')] %}
-        <a href="/mensalistas/?filtro={{ f }}" class="font-['Lexend'] text-sm font-semibold {% if filtro == f %}text-[#8b0000] border-b-2 border-[#8b0000] pb-2{% else %}text-zinc-400{% endif %}">{{ label }}</a>
+        <a href="{{ url_for('mensalistas.index', filtro=f, q=busca) }}"
+           class="font-['Lexend'] text-sm font-semibold {% if filtro == f %}text-[#8b0000] border-b-2 border-[#8b0000] pb-2{% else %}text-zinc-400 hover:text-zinc-600{% endif %}">
+            {{ label }}
+        </a>
         {% endfor %}
     </div>
 
     {% if resultado %}
-    <div class="flex flex-col gap-4 mt-2">
+    <div class="flex flex-col gap-4 mt-1">
         {% for item in resultado %}
         {% set c = item.contrato %}
         <div class="bg-white border border-zinc-200 rounded-2xl p-5 shadow-sm relative overflow-hidden">
-            
+
             <div class="absolute left-0 top-0 bottom-0 w-1.5 {% if item.status_pgto == 'pago' %}bg-green-500{% else %}bg-orange-400{% endif %}"></div>
-            
-            <h3 class="font-['Lexend'] text-lg font-bold text-zinc-800">
-                {% if c.cliente %}{{ c.cliente.nome }}{% else %}Cliente não encontrado{% endif %}
-            </h3>
-            <p class="text-xs text-zinc-500 font-['Lexend'] mt-1 flex items-center gap-1">
-                <span class="material-symbols-outlined text-sm">schedule</span>
-                {{ c.frequencia|upper if c.frequencia else 'MENSALISTA' }} - {{ c.hora_inicio.strftime('%H:%M') if c.hora_inicio else '--:--' }}
-            </p>
-            
-            <div class="flex gap-2 pt-4 mt-4 border-t border-zinc-100">
-                
-                {% if c.cliente_id %}
-                    <a href="/clientes/{{ c.cliente_id }}" class="flex-1 text-center border border-zinc-200 text-zinc-600 font-['Lexend'] text-xs font-bold py-3 rounded-xl hover:bg-zinc-50 transition-all">VER FICHA</a>
-                {% else %}
-                    <button disabled class="flex-1 text-center border border-zinc-100 text-zinc-300 font-['Lexend'] text-xs font-bold py-3 rounded-xl cursor-not-allowed">FICHA INDISPONÍVEL</button>
+
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h3 class="font-['Lexend'] text-lg font-bold text-zinc-800">
+                            {% if c.cliente %}{{ c.cliente.nome }}{% else %}Cliente não encontrado{% endif %}
+                        </h3>
+                        {% if item.status_pgto == 'pago' %}
+                            <span class="bg-green-50 text-green-700 border border-green-200 text-[9px] px-2 py-0.5 rounded-full font-['Lexend'] font-bold uppercase">Pago</span>
+                        {% else %}
+                            <span class="bg-orange-50 text-orange-700 border border-orange-200 text-[9px] px-2 py-0.5 rounded-full font-['Lexend'] font-bold uppercase">Pendente</span>
+                        {% endif %}
+                        {% if item.doc_contrato %}
+                            <a href="{{ url_for('contratos.ver_arquivo', doc_id=item.doc_contrato.id) }}" target="_blank"
+                               class="bg-blue-50 text-blue-700 border border-blue-200 text-[9px] px-2 py-0.5 rounded-full font-['Lexend'] font-bold uppercase hover:bg-blue-100">
+                                Contrato ✓
+                            </a>
+                        {% endif %}
+                    </div>
+
+                    <p class="text-xs text-zinc-600 font-['Lexend'] mt-1.5 flex items-center gap-1 flex-wrap">
+                        <span class="material-symbols-outlined text-sm text-[#8b0000]">calendar_today</span>
+                        <strong>{{ item.dia_nome }}</strong>
+                        <span>• {{ c.hora_inicio.strftime('%H:%M') if c.hora_inicio else '--:--' }}–{{ c.hora_fim.strftime('%H:%M') if c.hora_fim else '--:--' }}</span>
+                        <span class="text-zinc-400">• {{ c.frequencia|upper if c.frequencia else 'MENSALISTA' }} ({{ c.plano.nome }})</span>
+                    </p>
+                </div>
+
+                {% if c.cliente and c.cliente.telefone %}
+                    {% if item.status_pgto == 'pendente' %}
+                        {% set msg_wpp = 'Olá ' ~ c.cliente.nome ~ '! Passando para lembrar da mensalidade da Arena Palhete (' ~ '%02d'|format(mes) ~ '/' ~ ano ~ ') no valor de R$ ' ~ ('%.2f'|format(c.plano.valor_mensal)|replace('.', ',')) ~ '. Qualquer dúvida estou à disposição! ⚽' %}
+                    {% else %}
+                        {% set msg_wpp = 'Olá ' ~ c.cliente.nome ~ '! Tudo certo para o seu horário na Arena Palhete (' ~ item.dia_nome ~ ' às ' ~ c.hora_inicio.strftime('%H:%M') ~ ')? ⚽' %}
+                    {% endif %}
+                    <a href="{{ whatsapp_link(c.cliente.telefone, msg_wpp) }}" target="_blank" rel="noopener"
+                       class="p-2.5 rounded-xl bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 transition-colors flex-none"
+                       title="{% if item.status_pgto == 'pendente' %}Cobrar via WhatsApp{% else %}Conversar no WhatsApp{% endif %}">
+                        <span class="material-symbols-outlined text-lg">chat</span>
+                    </a>
                 {% endif %}
-                
-                {% if item.status_pgto == 'pendente' %}
-                <form method="POST" action="/mensalistas/cobrar/{{ c.id }}" class="flex-[1.5]">
-                    <button type="submit" class="w-full bg-zinc-800 text-white font-['Lexend'] text-xs font-bold py-3 rounded-xl hover:bg-black transition-all">BAIXA PAGAMENTO</button>
-                </form>
-                {% endif %}
+            </div>
+
+            <div class="flex flex-col gap-2 pt-4 mt-4 border-t border-zinc-100">
+                <div class="flex gap-2">
+                    {% if c.cliente_id %}
+                        <a href="{{ url_for('clientes.ficha', cliente_id=c.cliente_id) }}" class="flex-1 text-center border border-zinc-200 text-zinc-600 font-['Lexend'] text-xs font-bold py-3 rounded-xl hover:bg-zinc-50 transition-all">VER FICHA</a>
+                    {% else %}
+                        <button disabled class="flex-1 text-center border border-zinc-100 text-zinc-300 font-['Lexend'] text-xs font-bold py-3 rounded-xl cursor-not-allowed">FICHA INDISPONÍVEL</button>
+                    {% endif %}
+
+                    {% if item.status_pgto == 'pendente' %}
+                    <form method="POST" action="{{ url_for('mensalistas.cobrar', contrato_id=c.id) }}" class="flex-[2] flex flex-col gap-2">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="flex gap-1.5">
+                            <select name="forma" onchange="this.closest('form').querySelector('.box-misto-inline').classList.toggle('hidden', this.value !== 'misto')"
+                                    class="border border-zinc-200 bg-zinc-50 text-zinc-700 rounded-xl px-2 py-2.5 font-['Lexend'] text-[11px] font-bold focus:border-zinc-500 focus:outline-none">
+                                <option value="pix">PIX</option>
+                                <option value="cartao_credito">Crédito</option>
+                                <option value="cartao_debito">Débito</option>
+                                <option value="dinheiro">Dinheiro</option>
+                                <option value="misto">Misto</option>
+                            </select>
+                            <button type="submit" class="flex-1 bg-zinc-800 text-white font-['Lexend'] text-xs font-bold py-3 px-2 rounded-xl hover:bg-black transition-all">BAIXA PGTO</button>
+                        </div>
+                        <div class="box-misto-inline hidden grid grid-cols-2 gap-1.5 p-2 bg-zinc-50 rounded-xl border border-zinc-200">
+                            <input type="text" inputmode="decimal" name="valor_pix" placeholder="PIX (R$)" class="bg-white border border-zinc-300 rounded-lg px-2 py-1.5 font-['Lexend'] text-[11px]">
+                            <input type="text" inputmode="decimal" name="valor_dinheiro" placeholder="Dinheiro (R$)" class="bg-white border border-zinc-300 rounded-lg px-2 py-1.5 font-['Lexend'] text-[11px]">
+                            <input type="text" inputmode="decimal" name="valor_cartao_debito" placeholder="Débito (R$)" class="bg-white border border-zinc-300 rounded-lg px-2 py-1.5 font-['Lexend'] text-[11px]">
+                            <input type="text" inputmode="decimal" name="valor_cartao_credito" placeholder="Crédito (R$)" class="bg-white border border-zinc-300 rounded-lg px-2 py-1.5 font-['Lexend'] text-[11px]">
+                        </div>
+                    </form>
+                    {% endif %}
+                </div>
             </div>
         </div>
         {% endfor %}
