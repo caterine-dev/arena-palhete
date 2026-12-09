@@ -85,6 +85,16 @@ def create_app(config_name='default'):
             qtd_mensalistas_atrasados=qtd_atrasados,
         )
 
+    @app.route('/favicon.ico')
+    def favicon():
+        import os
+        from flask import send_from_directory
+        return send_from_directory(
+            os.path.join(app.root_path, 'static', 'img'),
+            'favicon.ico',
+            mimetype='image/vnd.microsoft.icon',
+        )
+
     # Blueprints Consolidados
     from app.routes.auth import auth_bp
     from app.routes.agenda import agenda_bp

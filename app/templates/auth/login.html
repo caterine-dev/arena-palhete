@@ -4,6 +4,9 @@
     <meta charset="utf-8"/>
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
     <title>Arena Palhete — Login</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
+    <link rel="shortcut icon" href="{{ url_for('static', filename='img/favicon.ico') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
     <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
     <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700;900&display=swap" rel="stylesheet"/>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
@@ -14,9 +17,10 @@
 </head>
 <body class="bg-gradient-to-br from-[#2D2D2D] to-[#8b0000] flex flex-col items-center justify-center p-6 min-h-screen">
     <main class="w-full max-w-[400px] flex flex-col items-center gap-10">
-        <header class="flex flex-col items-center gap-3 text-white">
-            <span class="material-symbols-outlined text-[52px]">sports_soccer</span>
-            <h1 class="text-5xl font-black tracking-widest uppercase leading-none text-center">Arena<br/>Palhete</h1>
+        <header class="flex flex-col items-center gap-4 text-white">
+            <img src="{{ url_for('static', filename='img/logo-arena-palhete.png') }}" alt="Arena Palhete"
+                 class="w-28 h-28 rounded-full shadow-[0_10px_30px_rgba(0,0,0,0.45)] ring-2 ring-white/25 object-cover"/>
+            <h1 class="text-4xl font-black tracking-widest uppercase leading-none text-center">Arena Palhete</h1>
         </header>
 
         <section class="w-full bg-white rounded-xl p-6 shadow-[0_10px_40px_rgba(0,0,0,0.3)]">

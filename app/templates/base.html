@@ -5,7 +5,9 @@
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
     <title>{% block title %}Arena Palhete{% endblock %}</title>
 
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏟️</text></svg>">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
+    <link rel="shortcut icon" href="{{ url_for('static', filename='img/favicon.ico') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
 
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
     <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;900&display=swap" rel="stylesheet"/>
@@ -133,8 +135,11 @@
     {% endwith %}
 
     {% block header %}
-    <header class="bg-white flex justify-between items-center w-full px-6 py-4 fixed top-0 z-50 border-b border-zinc-200">
-        <div class="text-xl font-black text-red-900 uppercase tracking-wider font-['Lexend']">Arena Palhete</div>
+    <header class="bg-white flex justify-between items-center w-full px-6 py-3.5 fixed top-0 z-50 border-b border-zinc-200">
+        <a href="{{ url_for('agenda.index') }}" class="flex items-center gap-2.5">
+            <img src="{{ url_for('static', filename='img/logo-arena-palhete.png') }}" alt="Arena Palhete" class="w-9 h-9 rounded-full object-cover shadow-xs"/>
+            <span class="text-lg sm:text-xl font-black text-red-900 uppercase tracking-wider font-['Lexend']">Arena Palhete</span>
+        </a>
         <div class="flex items-center gap-4">
             <span class="text-sm text-on-surface-variant font-['Lexend']">{{ current_user.nome }}</span>
             <a href="{{ url_for('auth.logout') }}" class="text-zinc-500 hover:bg-zinc-100 p-2 rounded-lg transition-colors" title="Sair">
