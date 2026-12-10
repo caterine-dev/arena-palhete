@@ -2,11 +2,11 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 from flask_login import login_required, current_user
 from app.models import db, Cliente, Reserva, Pagamento, PlanoMensalista, ContratoMensalista, Configuracao
-from app.services.google_calendar import criar_evento, invalidar_cache_dia
+from app.services.google_calendar import criar_evento, criar_evento_recorrente, invalidar_cache_dia
 from app.services.google_sheets import sincronizar_reserva_avulsa, sincronizar_mensalista_mes
 from app.services.disponibilidade import verificar_conflito_horario
 from app.services.pagamentos import extrair_pagamento_misto, aplicar_itens_pagamento
-from app.services.mensalidades import avaliar_status_mensalidade
+from app.services.mensalidades import avaliar_status_mensalidade, gerar_reservas_contrato
 
 clientes_bp = Blueprint('clientes', __name__, url_prefix='/clientes')
 
@@ -50,33 +50,33 @@ def novo():
         reservas_criadas = []
         datas_conflito = []
         contrato_criado = None
+        primeira_data_contrato = None
 
         if tipo in ['mensalista', 'quinzenalista']:
-            plano_id_str = request.form.get('plano_id')
-            dia_semana = request.form.get('dia_semana')
-            hora_inicio_str = request.form.get('hora_inicio')
-            hora_fim_str = request.form.get('hora_fim')
-            data_inicio_str = request.form.get('data_inicio')
-            data_fim_str = request.form.get('data_fim')
+            plano_id_str = request.form.get('plano_id', '').strip()
+            dia_semana = request.form.get('dia_semana', '').strip()
+            hora_inicio_str = request.form.get('hora_inicio', '').strip()
+            hora_fim_str = request.form.get('hora_fim', '').strip()
+            data_inicio_str = request.form.get('data_inicio', '').strip()
+            data_fim_str = request.form.get('data_fim', '').strip()
 
-            if not all([plano_id_str, dia_semana, hora_inicio_str, hora_fim_str, data_inicio_str, data_fim_str]):
+            if not all([plano_id_str, dia_semana, hora_inicio_str]):
                 db.session.rollback()
-                flash('Preencha todos os dados do plano e as datas de início e fim.', 'error')
+                flash('Preencha o plano, o dia da semana e o horário de início.', 'error')
                 return redirect(url_for('clientes.novo'))
 
             try:
                 plano_id = int(plano_id_str)
                 dia_semana_int = int(dia_semana)
                 hora_inicio = datetime.strptime(hora_inicio_str, '%H:%M').time()
-                hora_fim = datetime.strptime(hora_fim_str, '%H:%M').time()
-                data_inicio = datetime.strptime(data_inicio_str, '%Y-%m-%d').date()
-                data_final = datetime.strptime(data_fim_str, '%Y-%m-%d').date()
+                data_inicio = datetime.strptime(data_inicio_str, '%Y-%m-%d').date() if data_inicio_str else date.today()
+                data_final = datetime.strptime(data_fim_str, '%Y-%m-%d').date() if data_fim_str else None
             except ValueError:
                 db.session.rollback()
                 flash('Dados de data, hora ou plano inválidos.', 'error')
                 return redirect(url_for('clientes.novo'))
 
-            if data_final < data_inicio:
+            if data_final and data_final < data_inicio:
                 db.session.rollback()
                 flash('A data final deve ser igual ou posterior à data inicial.', 'error')
                 return redirect(url_for('clientes.novo'))
@@ -86,6 +86,15 @@ def novo():
                 db.session.rollback()
                 flash('Plano selecionado não encontrado.', 'error')
                 return redirect(url_for('clientes.novo'))
+
+            # Calcula hora_fim automaticamente pelo plano caso não tenha sido preenchida pelo navegador
+            if hora_fim_str:
+                try:
+                    hora_fim = datetime.strptime(hora_fim_str, '%H:%M').time()
+                except ValueError:
+                    hora_fim = (datetime.combine(date.today(), hora_inicio) + timedelta(minutes=plano.duracao_minutos)).time()
+            else:
+                hora_fim = (datetime.combine(date.today(), hora_inicio) + timedelta(minutes=plano.duracao_minutos)).time()
 
             contrato = ContratoMensalista(
                 cliente_id=cliente.id,
@@ -99,33 +108,12 @@ def novo():
                 status='ativo',
             )
             db.session.add(contrato)
+            db.session.flush()
             contrato_criado = contrato
 
-            data_atual = data_inicio
-            while data_atual.weekday() != dia_semana_int:
-                data_atual += timedelta(days=1)
-
-            pulo = 14 if tipo == 'quinzenalista' else 7
-
-            while data_atual <= data_final:
-                conflito = verificar_conflito_horario(
-                    data_atual, hora_inicio, hora_fim, consultar_google=True
-                )
-                if conflito['conflito']:
-                    datas_conflito.append(data_atual.strftime('%d/%m'))
-                else:
-                    nova_reserva = Reserva(
-                        cliente_id=cliente.id,
-                        data=data_atual,
-                        hora_inicio=hora_inicio,
-                        hora_fim=hora_fim,
-                        tipo=tipo,
-                        status='confirmada',
-                    )
-                    db.session.add(nova_reserva)
-                    reservas_criadas.append(nova_reserva)
-
-                data_atual += timedelta(days=pulo)
+            primeira_data_contrato, reservas_criadas, datas_conflito = gerar_reservas_contrato(
+                contrato, horizonte_dias=90, consultar_google=True
+            )
 
         try:
             db.session.commit()
@@ -135,22 +123,24 @@ def novo():
             flash('Erro ao salvar no banco de dados.', 'error')
             return redirect(url_for('clientes.novo'))
 
-        # Sincroniza reservas confirmadas com o Google Agenda após commit (já com IDs gerados)
-        for r in reservas_criadas:
+        # Sincroniza com Google Agenda em 1 ÚNICA chamada (evento recorrente sem data fim)
+        if contrato_criado is not None and primeira_data_contrato is not None:
             try:
-                criar_evento(r, nome)
+                criar_evento_recorrente(contrato_criado, nome, primeira_data_contrato)
             except Exception as e:
-                print(f"Erro ao sincronizar reserva recorrente: {e}")
+                print(f"Erro ao sincronizar evento recorrente no Google Agenda: {e}")
 
-        if contrato_criado is not None:
-            sincronizar_mensalista_mes(contrato_criado, usuario_nome=current_user.nome)
+            try:
+                sincronizar_mensalista_mes(contrato_criado, usuario_nome=current_user.nome)
+            except Exception as e:
+                print(f"Erro ao sincronizar mensalista no Google Sheets: {e}")
 
         if datas_conflito:
             resumo_conflitos = ', '.join(datas_conflito[:5])
             if len(datas_conflito) > 5:
                 resumo_conflitos += f' (+{len(datas_conflito) - 5})'
             flash(
-                f'Cadastro de {nome} salvo! {len(reservas_criadas)} reserva(s) criada(s). '
+                f'Cadastro de {nome} salvo! {len(reservas_criadas)} reserva(s) inicial(is) criada(s). '
                 f'Datas já ocupadas foram ignoradas: {resumo_conflitos}.',
                 'info',
             )

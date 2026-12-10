@@ -3,10 +3,19 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
 from app.models import db, ContratoMensalista, Cliente, Pagamento, PlanoMensalista, Reserva
 from app.services.disponibilidade import verificar_conflito_horario
-from app.services.google_calendar import criar_evento, remover_evento_por_reserva, invalidar_cache_dia
+from app.services.google_calendar import (
+    criar_evento_recorrente,
+    encerrar_evento_recorrente,
+    invalidar_cache_dia,
+)
 from app.services.google_sheets import sincronizar_mensalista_mes
 from app.services.pagamentos import extrair_pagamento_misto, aplicar_itens_pagamento
-from app.services.mensalidades import avaliar_status_mensalidade, obter_dia_vencimento
+from app.services.mensalidades import (
+    avaliar_status_mensalidade,
+    obter_dia_vencimento,
+    gerar_reservas_contrato,
+    proxima_data_dia_semana,
+)
 
 mensalistas_bp = Blueprint('mensalistas', __name__, url_prefix='/mensalistas')
 
@@ -119,13 +128,13 @@ def novo():
             plano_id = int(plano_id_str)
             dia_semana_escolhido = int(dia_semana_str)
             h, m = map(int, hora_inicio_str.split(':'))
-            data_inicio = datetime.strptime(data_inicio_str, '%Y-%m-%d').date()
-            data_final = datetime.strptime(data_fim_str, '%Y-%m-%d').date()
+            data_inicio = datetime.strptime(data_inicio_str, '%Y-%m-%d').date() if data_inicio_str else date.today()
+            data_final = datetime.strptime(data_fim_str, '%Y-%m-%d').date() if data_fim_str else None
         except (ValueError, TypeError):
             flash('Preencha todos os campos corretamente.', 'error')
             return redirect(url_for('mensalistas.novo'))
 
-        if data_final < data_inicio:
+        if data_final and data_final < data_inicio:
             flash('A data final deve ser igual ou posterior à data inicial.', 'error')
             return redirect(url_for('mensalistas.novo'))
 
@@ -153,53 +162,32 @@ def novo():
         )
         cliente.tipo = frequencia
         db.session.add(novo_contrato)
+        db.session.flush()
 
-        data_atual = data_inicio
-        while data_atual.weekday() != dia_semana_escolhido:
-            data_atual += timedelta(days=1)
-
-        pulo = 14 if frequencia == 'quinzenalista' else 7
-        reservas_criadas = []
-        datas_conflito = []
-
-        while data_atual <= data_final:
-            conflito = verificar_conflito_horario(
-                data_atual, hora_inicio_time, hora_fim_time, consultar_google=True
-            )
-            if conflito['conflito']:
-                datas_conflito.append(data_atual.strftime('%d/%m'))
-            else:
-                nova_reserva = Reserva(
-                    cliente_id=cliente.id,
-                    data=data_atual,
-                    hora_inicio=hora_inicio_time,
-                    hora_fim=hora_fim_time,
-                    tipo=frequencia,
-                    status='confirmada',
-                )
-                db.session.add(nova_reserva)
-                reservas_criadas.append(nova_reserva)
-
-            data_atual += timedelta(days=pulo)
+        primeira_data, reservas_criadas, datas_conflito = gerar_reservas_contrato(
+            novo_contrato, horizonte_dias=90, consultar_google=True
+        )
 
         db.session.commit()
 
-        for r in reservas_criadas:
-            try:
-                criar_evento(r, cliente.nome)
-            except Exception as e:
-                print(f"Erro ao sincronizar reserva mensalista com Google Agenda: {e}")
+        try:
+            criar_evento_recorrente(novo_contrato, cliente.nome, primeira_data)
+        except Exception as e:
+            print(f"Erro ao sincronizar contrato recorrente com Google Agenda: {e}")
 
-        sincronizar_mensalista_mes(novo_contrato, usuario_nome=current_user.nome)
+        try:
+            sincronizar_mensalista_mes(novo_contrato, usuario_nome=current_user.nome)
+        except Exception as e:
+            print(f"Erro ao sincronizar mensalista no Google Sheets: {e}")
 
         if datas_conflito:
             resumo = ', '.join(datas_conflito[:5])
             flash(
-                f'Contrato gerado com {len(reservas_criadas)} reserva(s). Datas ocupadas ignoradas: {resumo}.',
+                f'Contrato contínuo gerado com {len(reservas_criadas)} reserva(s) inicial(is). Datas ocupadas ignoradas: {resumo}.',
                 'info',
             )
         else:
-            flash('Contrato gerado e reservas distribuídas na agenda com sucesso!', 'success')
+            flash('Contrato contínuo gerado e sincronizado com a agenda!', 'success')
         return redirect(url_for('mensalistas.index'))
 
     clientes = Cliente.query.order_by(Cliente.nome.asc()).all()
@@ -333,19 +321,26 @@ def editar(contrato_id):
                     conflitos_atualizacao += 1
                     continue
 
-                remover_evento_por_reserva(r, nome_cli)
-                invalidar_cache_dia(r.data)
-
                 r.data = nova_data
                 r.hora_inicio = nova_hora_inicio
                 r.hora_fim = nova_hora_fim
                 r.tipo = nova_frequencia
 
-                criar_evento(r, nome_cli)
-                invalidar_cache_dia(nova_data)
-
         db.session.commit()
-        sincronizar_mensalista_mes(contrato, usuario_nome=current_user.nome)
+
+        if mudou_horario:
+            try:
+                encerrar_evento_recorrente(contrato, nome_cli, a_partir_de=hoje)
+                primeira_nova = proxima_data_dia_semana(hoje, novo_dia_semana)
+                criar_evento_recorrente(contrato, nome_cli, primeira_nova)
+                invalidar_cache_dia(None)
+            except Exception as e:
+                print(f"Erro ao atualizar série recorrente no Google Agenda: {e}")
+
+        try:
+            sincronizar_mensalista_mes(contrato, usuario_nome=current_user.nome)
+        except Exception as e:
+            print(f"Erro ao sincronizar edição de mensalista no Google Sheets: {e}")
         if conflitos_atualizacao:
             flash(
                 f'Contrato atualizado! {conflitos_atualizacao} reserva(s) futura(s) mantiveram o horário antigo por conflito.',
@@ -378,11 +373,19 @@ def cancelar(contrato_id):
     nome_cli = contrato.cliente.nome if contrato.cliente else ''
     for r in reservas_futuras:
         r.status = 'cancelada'
-        remover_evento_por_reserva(r, nome_cli)
-        invalidar_cache_dia(r.data)
 
     db.session.commit()
-    sincronizar_mensalista_mes(contrato, usuario_nome=current_user.nome)
+
+    try:
+        encerrar_evento_recorrente(contrato, nome_cli, a_partir_de=hoje)
+        invalidar_cache_dia(None)
+    except Exception as e:
+        print(f"Erro ao encerrar série recorrente no Google Agenda: {e}")
+
+    try:
+        sincronizar_mensalista_mes(contrato, usuario_nome=current_user.nome)
+    except Exception as e:
+        print(f"Erro ao sincronizar cancelamento no Google Sheets: {e}")
     flash(
         f'Plano cancelado e {len(reservas_futuras)} reserva(s) futura(s) liberada(s) na agenda.',
         'success',

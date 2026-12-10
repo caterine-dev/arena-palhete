@@ -338,6 +338,147 @@ def criar_evento(reserva, cliente_nome):
         return None
 
 
+def criar_evento_recorrente(contrato, cliente_nome, primeira_data):
+    """
+    Cria UM ÚNICO evento recorrente no Google Calendar (sem data fim, repetição semanal
+    ou quinzenal via RRULE), evitando dezenas de chamadas HTTP e timeout no servidor.
+    """
+    try:
+        service = get_calendar_service()
+    except Exception as e:
+        print(f"Erro ao autenticar no Google Calendar (recorrente): {e}")
+        return None
+
+    if not service:
+        return None
+
+    try:
+        calendar_id, _ = resolve_calendar_id(service)
+
+        data_fim_bloco = primeira_data
+        if contrato.hora_fim <= contrato.hora_inicio:
+            data_fim_bloco = primeira_data + timedelta(days=1)
+
+        inicio_iso = f"{primeira_data.isoformat()}T{contrato.hora_inicio.strftime('%H:%M:%S')}-03:00"
+        fim_iso = f"{data_fim_bloco.isoformat()}T{contrato.hora_fim.strftime('%H:%M:%S')}-03:00"
+
+        intervalo = 2 if contrato.frequencia == 'quinzenalista' else 1
+        rrule = f"RRULE:FREQ=WEEKLY;INTERVAL={intervalo}"
+        if contrato.data_fim:
+            rrule += f";UNTIL={contrato.data_fim.strftime('%Y%m%d')}T235959Z"
+
+        freq_label = (contrato.frequencia or 'mensalista').upper()
+        evento = {
+            'summary': f'Arena: {cliente_nome}',
+            'description': (
+                f'Contrato #{contrato.id}\n'
+                f'Tipo: {freq_label}\n'
+                f'Status: ATIVO'
+            ),
+            'start': {'dateTime': inicio_iso, 'timeZone': 'America/Sao_Paulo'},
+            'end': {'dateTime': fim_iso, 'timeZone': 'America/Sao_Paulo'},
+            'recurrence': [rrule],
+            'colorId': '11',
+        }
+
+        evento_criado = service.events().insert(calendarId=calendar_id, body=evento).execute()
+        invalidar_cache_dia(None)
+        return evento_criado.get('id')
+    except Exception as e:
+        print(f"Erro ao criar evento recorrente no Google Calendar: {e}")
+        return None
+
+
+def encerrar_evento_recorrente(contrato, cliente_nome, a_partir_de=None):
+    """
+    Encerra ou remove do Google Calendar a série recorrente de um contrato mensalista
+    (ou eventos avulsos criados pelo padrão antigo), em no máximo 2 chamadas HTTP.
+    """
+    try:
+        service = get_calendar_service()
+    except Exception as e:
+        print(f"Erro ao autenticar no Google Calendar (encerrar recorrente): {e}")
+        return False
+
+    if not service:
+        return False
+
+    try:
+        calendar_id, _ = resolve_calendar_id(service)
+        hoje = a_partir_de or date.today()
+        dt_min = datetime.combine(hoje, time(0, 0, 0), tzinfo=BRT_TZ)
+        dt_max = datetime.combine(hoje + timedelta(days=30), time(23, 59, 59), tzinfo=BRT_TZ)
+
+        resposta = (
+            service.events()
+            .list(
+                calendarId=calendar_id,
+                timeMin=dt_min.isoformat(),
+                timeMax=dt_max.isoformat(),
+                singleEvents=False,
+                q=cliente_nome,
+                maxResults=50,
+            )
+            .execute()
+        )
+
+        marcador_contrato = f'contrato #{contrato.id}'
+        titulo_esperado = f'arena: {cliente_nome}'.lower()
+        alterou = False
+
+        for ev in resposta.get('items', []):
+            if ev.get('status') == 'cancelled':
+                continue
+            desc = (ev.get('description') or '').lower()
+            titulo = (ev.get('summary') or '').lower()
+
+            eh_mesmo = (marcador_contrato in desc) or (
+                titulo == titulo_esperado and ev.get('recurrence')
+            )
+            if not eh_mesmo or not ev.get('id'):
+                continue
+
+            if ev.get('recurrence'):
+                # Se a série começou antes de hoje, encerra ontem via UNTIL para preservar histórico passado
+                start_dt_str = ev.get('start', {}).get('dateTime')
+                data_inicio_serie = None
+                if start_dt_str:
+                    try:
+                        data_inicio_serie = _parse_iso_to_brt(start_dt_str).date()
+                    except Exception:
+                        data_inicio_serie = None
+
+                if data_inicio_serie and data_inicio_serie < hoje:
+                    ontem = hoje - timedelta(days=1)
+                    novas_regras = []
+                    for regra in ev['recurrence']:
+                        if regra.upper().startswith('RRULE:'):
+                            partes = [p for p in regra.split(';') if not p.upper().startswith(('UNTIL=', 'COUNT='))]
+                            partes.append(f"UNTIL={ontem.strftime('%Y%m%d')}T235959Z")
+                            novas_regras.append(';'.join(partes))
+                        else:
+                            novas_regras.append(regra)
+                    ev['recurrence'] = novas_regras
+                    service.events().patch(
+                        calendarId=calendar_id,
+                        eventId=ev['id'],
+                        body={'recurrence': novas_regras},
+                    ).execute()
+                else:
+                    service.events().delete(calendarId=calendar_id, eventId=ev['id']).execute()
+                alterou = True
+            else:
+                service.events().delete(calendarId=calendar_id, eventId=ev['id']).execute()
+                alterou = True
+
+        if alterou:
+            invalidar_cache_dia(None)
+        return alterou
+    except Exception as e:
+        print(f"Erro ao encerrar evento recorrente no Google Calendar: {e}")
+        return False
+
+
 def remover_evento_por_reserva(reserva, cliente_nome):
     """Remove do Google Calendar o evento correspondente a uma reserva cancelada."""
     try:

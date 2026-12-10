@@ -1,5 +1,7 @@
-from datetime import date
-from app.models import Configuracao, ContratoMensalista
+from datetime import date, timedelta
+from app.models import db, Configuracao, ContratoMensalista, Reserva
+from app.services.disponibilidade import para_minutos, intervalos_sobrepoem
+from app.services.google_calendar import listar_eventos_periodo
 
 DEFAULT_DIA_VENCIMENTO = 15
 DIAS_SEMANA_NOMES = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
@@ -138,3 +140,185 @@ def listar_alertas_mensalistas(hoje=None):
         'atrasados_por_cliente': atrasados_por_cliente,
         'total_valor_atrasado': total_valor_atrasado,
     }
+
+
+def proxima_data_dia_semana(data_base, dia_semana):
+    """Retorna a primeira data >= data_base que cai no dia_semana (0=Seg .. 6=Dom)."""
+    delta = (dia_semana - data_base.weekday()) % 7
+    return data_base + timedelta(days=delta)
+
+
+def gerar_reservas_contrato(contrato, horizonte_dias=90, consultar_google=True):
+    """
+    Gera reservas locais de um contrato contínuo (sem data fim) pelos próximos `horizonte_dias`
+    (ou até `contrato.data_fim` se informada), fazendo NO MÁXIMO 1 consulta ao banco e
+    1 consulta ao Google Agenda para o período inteiro.
+
+    Retorna: (primeira_data, reservas_criadas, datas_conflito)
+    """
+    hoje = date.today()
+    base = contrato.data_inicio or hoje
+    primeira_data = proxima_data_dia_semana(base, contrato.dia_semana)
+
+    if contrato.data_fim:
+        data_limite = contrato.data_fim
+    else:
+        data_limite = max(primeira_data, hoje) + timedelta(days=horizonte_dias)
+
+    if data_limite < primeira_data:
+        return primeira_data, [], []
+
+    # 1 única consulta ao banco para todo o período
+    reservas_existentes = Reserva.query.filter(
+        Reserva.data >= primeira_data,
+        Reserva.data <= data_limite,
+    ).all()
+
+    ativas_por_dia = {}
+    ja_tem_cliente_no_dia = set()
+    for r in reservas_existentes:
+        if r.cliente_id == contrato.cliente_id and r.hora_inicio == contrato.hora_inicio:
+            ja_tem_cliente_no_dia.add(r.data)
+        if r.status != 'cancelada':
+            ativas_por_dia.setdefault(r.data, []).append(para_minutos(r.hora_inicio, r.hora_fim))
+
+    # 1 única consulta ao Google Agenda para todo o período
+    eventos_google_por_dia = {}
+    if consultar_google:
+        try:
+            eventos_google_por_dia, status_g, _ = listar_eventos_periodo(primeira_data, data_limite)
+            if status_g != 'conectado':
+                eventos_google_por_dia = {}
+        except Exception as e:
+            print(f"Aviso ao consultar Google Agenda na geração de mensalista: {e}")
+            eventos_google_por_dia = {}
+
+    c_ini, c_fim = para_minutos(contrato.hora_inicio, contrato.hora_fim)
+    pulo = 14 if contrato.frequencia == 'quinzenalista' else 7
+    nome_cli_lower = (contrato.cliente.nome if contrato.cliente else '').strip().lower()
+
+    reservas_criadas = []
+    datas_conflito = []
+    data_atual = primeira_data
+
+    while data_atual <= data_limite:
+        if data_atual in ja_tem_cliente_no_dia:
+            data_atual += timedelta(days=pulo)
+            continue
+
+        tem_conflito = False
+        for r_ini, r_fim in ativas_por_dia.get(data_atual, []):
+            if intervalos_sobrepoem(c_ini, c_fim, r_ini, r_fim):
+                tem_conflito = True
+                break
+
+        if not tem_conflito:
+            for ev in eventos_google_por_dia.get(data_atual, []):
+                if intervalos_sobrepoem(c_ini, c_fim, ev['inicio_min'], ev['fim_min']):
+                    titulo_ev = (ev.get('titulo') or '').lower()
+                    desc_ev = (ev.get('descricao') or '').lower()
+                    # Ignora se o evento do Google já for deste próprio contrato/cliente
+                    if (contrato.id and f'contrato #{contrato.id}' in desc_ev) or (
+                        nome_cli_lower and nome_cli_lower in titulo_ev and ev['inicio_min'] == c_ini
+                    ):
+                        continue
+                    tem_conflito = True
+                    break
+
+        if tem_conflito:
+            datas_conflito.append(data_atual.strftime('%d/%m'))
+        else:
+            nova = Reserva(
+                cliente_id=contrato.cliente_id,
+                data=data_atual,
+                hora_inicio=contrato.hora_inicio,
+                hora_fim=contrato.hora_fim,
+                tipo=contrato.frequencia or 'mensalista',
+                status='confirmada',
+            )
+            db.session.add(nova)
+            reservas_criadas.append(nova)
+            ativas_por_dia.setdefault(data_atual, []).append((c_ini, c_fim))
+
+        data_atual += timedelta(days=pulo)
+
+    return primeira_data, reservas_criadas, datas_conflito
+
+
+def garantir_reservas_contratos_no_periodo(data_inicio, data_fim):
+    """
+    Garante sob demanda que contratos ativos contínuos (sem data fim) tenham suas reservas
+    geradas quando alguém navega na Agenda para meses futuros além da janela inicial de 90 dias.
+    Respeita dias já cancelados manualmente.
+    """
+    hoje = date.today()
+    if data_fim < hoje:
+        return
+
+    inicio_efetivo = max(data_inicio, hoje)
+    contratos_ativos = ContratoMensalista.query.filter(
+        ContratoMensalista.status == 'ativo',
+        ContratoMensalista.cliente_id.isnot(None),
+        ContratoMensalista.data_inicio <= data_fim,
+    ).all()
+
+    if not contratos_ativos:
+        return
+
+    reservas_periodo = Reserva.query.filter(
+        Reserva.data >= inicio_efetivo,
+        Reserva.data <= data_fim,
+    ).all()
+
+    existentes_cliente = set()
+    ativas_por_dia = {}
+    for r in reservas_periodo:
+        existentes_cliente.add((r.cliente_id, r.data, r.hora_inicio))
+        if r.status != 'cancelada':
+            ativas_por_dia.setdefault(r.data, []).append(para_minutos(r.hora_inicio, r.hora_fim))
+
+    criou_alguma = False
+    for c in contratos_ativos:
+        if c.data_fim and c.data_fim < inicio_efetivo:
+            continue
+
+        ancora = proxima_data_dia_semana(c.data_inicio or hoje, c.dia_semana)
+        pulo = 14 if c.frequencia == 'quinzenalista' else 7
+        limite_c = min(data_fim, c.data_fim) if c.data_fim else data_fim
+
+        if ancora > limite_c:
+            continue
+
+        if ancora < inicio_efetivo:
+            passos = ((inicio_efetivo - ancora).days + pulo - 1) // pulo
+            d = ancora + timedelta(days=passos * pulo)
+        else:
+            d = ancora
+
+        c_ini, c_fim = para_minutos(c.hora_inicio, c.hora_fim)
+        while d <= limite_c:
+            if (c.cliente_id, d, c.hora_inicio) not in existentes_cliente:
+                conflito = any(
+                    intervalos_sobrepoem(c_ini, c_fim, r_ini, r_fim)
+                    for r_ini, r_fim in ativas_por_dia.get(d, [])
+                )
+                if not conflito:
+                    db.session.add(Reserva(
+                        cliente_id=c.cliente_id,
+                        data=d,
+                        hora_inicio=c.hora_inicio,
+                        hora_fim=c.hora_fim,
+                        tipo=c.frequencia or 'mensalista',
+                        status='confirmada',
+                    ))
+                    ativas_por_dia.setdefault(d, []).append((c_ini, c_fim))
+                    existentes_cliente.add((c.cliente_id, d, c.hora_inicio))
+                    criou_alguma = True
+            d += timedelta(days=pulo)
+
+    if criou_alguma:
+        try:
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            print(f"Aviso ao estender reservas de mensalistas: {e}")

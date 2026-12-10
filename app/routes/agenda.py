@@ -10,7 +10,10 @@ from app.services.google_calendar import (
 )
 from app.services.google_sheets import sincronizar_reserva_avulsa
 from app.services.pagamentos import extrair_pagamento_misto, aplicar_itens_pagamento
-from app.services.mensalidades import listar_alertas_mensalistas
+from app.services.mensalidades import (
+    listar_alertas_mensalistas,
+    garantir_reservas_contratos_no_periodo,
+)
 from app.services.disponibilidade import (
     obter_horario_funcionamento,
     verificar_conflito_horario,
@@ -109,6 +112,8 @@ def index():
     alertas_mensalistas = listar_alertas_mensalistas(hoje)
 
     if visao == 'semana':
+        # Garante sob demanda que contratos contínuos (sem data fim) existam nesta semana
+        garantir_reservas_contratos_no_periodo(inicio_semana, fim_semana)
         # Uma única consulta ao banco e uma única chamada ao Google Agenda para os 7 dias
         reservas_semana = (
             Reserva.query.filter(
@@ -178,6 +183,7 @@ def index():
         )
 
     # Visão diária (detalhada)
+    garantir_reservas_contratos_no_periodo(data_selecionada, data_selecionada)
     expediente = obter_horario_funcionamento(data_selecionada)
 
     reservas = (
