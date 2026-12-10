@@ -1,5 +1,6 @@
 import os
 import time as time_mod
+import unicodedata
 from datetime import date, datetime, time, timedelta, timezone
 from flask import has_app_context
 from google.oauth2 import service_account
@@ -338,10 +339,31 @@ def criar_evento(reserva, cliente_nome):
         return None
 
 
+def _normalizar_texto(texto):
+    txt = unicodedata.normalize('NFKD', str(texto or '')).encode('ascii', 'ignore').decode('ascii')
+    return ' '.join(txt.lower().split())
+
+
+def _nomes_compativeis(nome_cliente, titulo_evento):
+    n_cli = _normalizar_texto(nome_cliente)
+    t_ev = _normalizar_texto(titulo_evento)
+    if not n_cli or not t_ev:
+        return False
+    if n_cli in t_ev or t_ev in n_cli:
+        return True
+    # Compara palavras relevantes (>= 3 letras, ignorando prefixos genéricos)
+    ignorar = {'arena', 'reservado', 'para', 'grupo', 'mensalista', 'quinzenalista', 'fixo', 'quadra'}
+    palavras_cli = [p for p in n_cli.replace('-', ' ').split() if len(p) >= 3 and p not in ignorar]
+    palavras_ev = set(p for p in t_ev.replace('-', ' ').split() if len(p) >= 3 and p not in ignorar)
+    return bool(palavras_cli) and any(p in palavras_ev for p in palavras_cli)
+
+
 def criar_evento_recorrente(contrato, cliente_nome, primeira_data):
     """
     Cria UM ÚNICO evento recorrente no Google Calendar (sem data fim, repetição semanal
-    ou quinzenal via RRULE), evitando dezenas de chamadas HTTP e timeout no servidor.
+    ou quinzenal via RRULE). Antes de criar, verifica se já existe evento no mesmo horário
+    para NÃO duplicar mensalistas antigos que já estão no Google Agenda.
+    Retorna: event_id | 'ja_existente' | None
     """
     try:
         service = get_calendar_service()
@@ -354,6 +376,19 @@ def criar_evento_recorrente(contrato, cliente_nome, primeira_data):
 
     try:
         calendar_id, _ = resolve_calendar_id(service)
+
+        # Verifica se já existe evento no mesmo dia e horário (evita duplicar mensalistas já no Google Agenda)
+        c_ini = contrato.hora_inicio.hour * 60 + contrato.hora_inicio.minute
+        c_fim = contrato.hora_fim.hour * 60 + contrato.hora_fim.minute
+        if c_fim <= c_ini:
+            c_fim += 24 * 60
+
+        eventos_dia, status_ev, _ = listar_eventos_dia(primeira_data, force_refresh=True)
+        if status_ev == 'conectado':
+            for ev in eventos_dia:
+                mesmo_horario = (ev['inicio_min'] == c_ini and ev['fim_min'] == c_fim)
+                if mesmo_horario:
+                    return 'ja_existente'
 
         data_fim_bloco = primeira_data
         if contrato.hora_fim <= contrato.hora_inicio:

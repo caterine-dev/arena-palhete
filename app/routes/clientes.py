@@ -51,6 +51,7 @@ def novo():
         datas_conflito = []
         contrato_criado = None
         primeira_data_contrato = None
+        ja_no_google = request.form.get('ja_no_google') == 'on'
 
         if tipo in ['mensalista', 'quinzenalista']:
             plano_id_str = request.form.get('plano_id', '').strip()
@@ -112,7 +113,10 @@ def novo():
             contrato_criado = contrato
 
             primeira_data_contrato, reservas_criadas, datas_conflito = gerar_reservas_contrato(
-                contrato, horizonte_dias=90, consultar_google=True
+                contrato,
+                horizonte_dias=90,
+                consultar_google=(not ja_no_google),
+                ja_no_google=ja_no_google,
             )
 
         try:
@@ -123,12 +127,13 @@ def novo():
             flash('Erro ao salvar no banco de dados.', 'error')
             return redirect(url_for('clientes.novo'))
 
-        # Sincroniza com Google Agenda em 1 ÚNICA chamada (evento recorrente sem data fim)
+        # Sincroniza com Google Agenda em 1 ÚNICA chamada (ou mantém o já existente sem duplicar)
         if contrato_criado is not None and primeira_data_contrato is not None:
-            try:
-                criar_evento_recorrente(contrato_criado, nome, primeira_data_contrato)
-            except Exception as e:
-                print(f"Erro ao sincronizar evento recorrente no Google Agenda: {e}")
+            if not ja_no_google:
+                try:
+                    criar_evento_recorrente(contrato_criado, nome, primeira_data_contrato)
+                except Exception as e:
+                    print(f"Erro ao sincronizar evento recorrente no Google Agenda: {e}")
 
             try:
                 sincronizar_mensalista_mes(contrato_criado, usuario_nome=current_user.nome)

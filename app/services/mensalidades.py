@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from app.models import db, Configuracao, ContratoMensalista, Reserva
 from app.services.disponibilidade import para_minutos, intervalos_sobrepoem
-from app.services.google_calendar import listar_eventos_periodo
+from app.services.google_calendar import listar_eventos_periodo, _nomes_compativeis
 
 DEFAULT_DIA_VENCIMENTO = 15
 DIAS_SEMANA_NOMES = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
@@ -148,12 +148,14 @@ def proxima_data_dia_semana(data_base, dia_semana):
     return data_base + timedelta(days=delta)
 
 
-def gerar_reservas_contrato(contrato, horizonte_dias=90, consultar_google=True):
+def gerar_reservas_contrato(contrato, horizonte_dias=90, consultar_google=True, ja_no_google=False):
     """
     Gera reservas locais de um contrato contínuo (sem data fim) pelos próximos `horizonte_dias`
     (ou até `contrato.data_fim` se informada), fazendo NO MÁXIMO 1 consulta ao banco e
     1 consulta ao Google Agenda para o período inteiro.
 
+    Se `ja_no_google=True`, ignora eventos no Google Agenda que estejam no mesmo horário
+    (pois pertencem a este próprio mensalista que já existia lá antes).
     Retorna: (primeira_data, reservas_criadas, datas_conflito)
     """
     hoje = date.today()
@@ -195,7 +197,7 @@ def gerar_reservas_contrato(contrato, horizonte_dias=90, consultar_google=True):
 
     c_ini, c_fim = para_minutos(contrato.hora_inicio, contrato.hora_fim)
     pulo = 14 if contrato.frequencia == 'quinzenalista' else 7
-    nome_cli_lower = (contrato.cliente.nome if contrato.cliente else '').strip().lower()
+    nome_cli = (contrato.cliente.nome if contrato.cliente else '').strip()
 
     reservas_criadas = []
     datas_conflito = []
@@ -212,14 +214,15 @@ def gerar_reservas_contrato(contrato, horizonte_dias=90, consultar_google=True):
                 tem_conflito = True
                 break
 
-        if not tem_conflito:
+        if not tem_conflito and not ja_no_google:
             for ev in eventos_google_por_dia.get(data_atual, []):
                 if intervalos_sobrepoem(c_ini, c_fim, ev['inicio_min'], ev['fim_min']):
-                    titulo_ev = (ev.get('titulo') or '').lower()
+                    titulo_ev = ev.get('titulo') or ''
                     desc_ev = (ev.get('descricao') or '').lower()
-                    # Ignora se o evento do Google já for deste próprio contrato/cliente
+                    # Ignora se o evento do Google já for deste próprio contrato/cliente (sem acento!)
+                    mesmo_horario = (ev['inicio_min'] == c_ini and ev['fim_min'] == c_fim)
                     if (contrato.id and f'contrato #{contrato.id}' in desc_ev) or (
-                        nome_cli_lower and nome_cli_lower in titulo_ev and ev['inicio_min'] == c_ini
+                        mesmo_horario and _nomes_compativeis(nome_cli, titulo_ev)
                     ):
                         continue
                     tem_conflito = True

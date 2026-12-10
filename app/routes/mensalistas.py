@@ -119,6 +119,7 @@ def novo():
         hora_inicio_str = request.form.get('hora_inicio', '').strip()
         data_inicio_str = request.form.get('data_inicio', '').strip()
         data_fim_str = request.form.get('data_fim', '').strip()
+        ja_no_google = request.form.get('ja_no_google') == 'on'
 
         if frequencia not in ('mensalista', 'quinzenalista'):
             frequencia = 'mensalista'
@@ -165,15 +166,19 @@ def novo():
         db.session.flush()
 
         primeira_data, reservas_criadas, datas_conflito = gerar_reservas_contrato(
-            novo_contrato, horizonte_dias=90, consultar_google=True
+            novo_contrato,
+            horizonte_dias=90,
+            consultar_google=(not ja_no_google),
+            ja_no_google=ja_no_google,
         )
 
         db.session.commit()
 
-        try:
-            criar_evento_recorrente(novo_contrato, cliente.nome, primeira_data)
-        except Exception as e:
-            print(f"Erro ao sincronizar contrato recorrente com Google Agenda: {e}")
+        if not ja_no_google:
+            try:
+                criar_evento_recorrente(novo_contrato, cliente.nome, primeira_data)
+            except Exception as e:
+                print(f"Erro ao sincronizar contrato recorrente com Google Agenda: {e}")
 
         try:
             sincronizar_mensalista_mes(novo_contrato, usuario_nome=current_user.nome)

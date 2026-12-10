@@ -1,6 +1,12 @@
+import unicodedata
 from datetime import datetime
 from app.models import Reserva, Configuracao
 from app.services.google_calendar import verificar_conflito_google
+
+
+def _norm_txt(texto):
+    t = unicodedata.normalize('NFKD', str(texto or '')).encode('ascii', 'ignore').decode('ascii')
+    return ' '.join(t.lower().split())
 
 DEFAULT_SEMANA_ABERTURA = '18:00'
 DEFAULT_SEMANA_FECHAMENTO = '23:59'
@@ -178,17 +184,18 @@ def montar_agenda_dia(abre_min, fecha_min, reservas_locais, eventos_google):
     for ev in eventos_google:
         ev_ini = ev['inicio_min']
         ev_fim = ev['fim_min']
-        ev_titulo_lower = (ev.get('titulo') or '').lower()
-        ev_desc_lower = (ev.get('descricao') or '').lower()
+        ev_titulo_norm = _norm_txt(ev.get('titulo') or '')
+        ev_desc_norm = _norm_txt(ev.get('descricao') or '')
 
         correspondente = None
         for rinfo in reservas_info:
             r = rinfo['reserva']
-            if f"reserva #{r.id}" in ev_desc_lower:
+            if f"reserva #{r.id}" in ev_desc_norm:
                 correspondente = r
                 break
             mesmo_horario = (ev_ini == rinfo['ini'] and ev_fim == rinfo['fim'])
-            if mesmo_horario and rinfo['nome'] and rinfo['nome'].lower() in ev_titulo_lower:
+            if mesmo_horario:
+                # Mesmo horário exato já ocupado pela reserva local (com ou sem acento no nome)
                 correspondente = r
                 break
 
